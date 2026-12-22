@@ -145,10 +145,10 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         recipesSub = s1
         recipesTile = t1
         row1.addView(t1, tileLp(true))
+        row1.addView(tile(Icon.Kind.GLOBE, tr("Recettes\ndu web"), hasSub = false) { a.push(WebRecipesScreen(a)) }.first, tileLp(true))
         row1.addView(tile(Icon.Kind.POT, tr("Cuisson\nmanuelle"), hasSub = false) { a.push(ManualScreen(a)) }.first, tileLp(true))
         row1.addView(tile(Icon.Kind.KNEAD, tr("Programmes"), if (RobotProfiles.active.capabilities.has(Feature.YOGURT))
-            tr("Pétrir, vapeur, yaourt, nettoyage") else tr("Pétrir, vapeur, rissoler, nettoyage")) { a.push(ProgramsScreen(a)) }.first, tileLp(true))
-        row1.addView(tile(Icon.Kind.GLOBE, tr("Recettes\ndu web"), hasSub = false) { a.push(WebRecipesScreen(a)) }.first, tileLp(false))
+            tr("Pétrir, vapeur, yaourt, nettoyage") else tr("Pétrir, vapeur, rissoler, nettoyage")) { a.push(ProgramsScreen(a)) }.first, tileLp(false))
         row2.addView(tile(Icon.Kind.SCALE, tr("Balance"), tr("Peser au gramme")) { a.push(ScaleScreen(a)) }.first, tileLp(true))
         val (t5, s5) = tile(Icon.Kind.STAR, tr("Favoris")) { a.push(RecipesScreen(a, favorites = true)) }
         favSub = s5
