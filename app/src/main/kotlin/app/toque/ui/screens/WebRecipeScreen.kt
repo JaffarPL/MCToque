@@ -1,5 +1,6 @@
 package app.toque.ui.screens
 
+import android.graphics.Color
 import android.graphics.Outline
 import android.view.Gravity
 import android.view.View
@@ -73,6 +74,7 @@ class WebRecipeScreen(a: MainActivity, private val hit: WebHit) : Screen(a) {
             }
             left.addView(image, Ui.lp(Ui.MATCH, Ui.u(210), b = 12))
             WebRecipes.image(image, r.image, Ui.u(400))
+            image.setOnClickListener { if (image.drawable != null) showPhoto(r.image) }
         }
         // Ania gotuje cache parfois la note de sa page : celle de la liste, sinon.
         (r.rating ?: hit.rating)?.let { left.addView(WebRecipesScreen.rating(c, it), Ui.lp(b = 8)) }
@@ -102,6 +104,19 @@ class WebRecipeScreen(a: MainActivity, private val hit: WebHit) : Screen(a) {
         row.addView(pane(right, steps), LinearLayout.LayoutParams(0, Ui.MATCH, 0.6f))
         holder.addView(row, Ui.flp())
         paint()
+    }
+
+    /** Photo entière sur tout l'écran ; un toucher, le retour ou l'appui de la molette la referme. */
+    private fun showPhoto(url: String) {
+        val big = ImageView(c).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.BLACK)
+        }
+        WebRecipes.image(big, url, a.resources.displayMetrics.widthPixels)
+        a.showOverlay(big)
+        big.layoutParams = Ui.flp()
+        big.setOnClickListener { a.closeOverlay() }
+        a.overlayKnob = MainActivity.OverlayKnob({ }, { a.closeOverlay() })
     }
 
     private fun heading(text: String) = Ui.text(c, text, 22f, Ui.TEXT, Ui.MEDIUM)

@@ -250,6 +250,32 @@ class WebRecipesTest {
 
     private fun grid() = find(android.widget.GridView::class.java).single()
 
+    @Test fun theRecipePhotoOpensOnTheWholeScreen() {
+        fakeSites()
+        val png = java.io.ByteArrayOutputStream().also {
+            Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        WebRecipes.fetchImage = { png }
+        WebRecipes.fetchPage = { "<h1>Zupa</h1><div class='article-main-img'><img src='/zupa.png'></div><section class='post-ingredients-group'><ul>" +
+            "<li><span itemprop='recipeIngredient'>woda</span></li></ul></section><div itemprop='recipeInstructions'><div class='step-text'><p>Gotuj.</p></div></div>" }
+        start()
+        activity.push(WebRecipeScreen(activity, WebHit(AniaGotuje, "https://aniagotuje.pl/przepis/a1", "Zupa", "", "")))
+        fun photos() = find(android.widget.ImageView::class.java).filter { it.tag == "https://aniagotuje.pl/zupa.png" || (it.tag as? String)?.contains("web-recipes") == true }
+        waitFor("photo") { photos().singleOrNull()?.drawable != null }
+        val closings = listOf<() -> Unit>({ photos().last().performClick() }, { key(android.view.KeyEvent.KEYCODE_ENTER) }, { activity.onBackPressed() })
+        for (close in closings) {
+            photos().single().performClick()
+            waitFor("photo en grand") { photos().size == 2 && photos().last().drawable != null }
+            settle()
+            val big = photos().last()
+            assertEquals(decor.width to decor.height, big.width to big.height)
+            close()
+            settle()
+            assertTrue("refermée", !activity.overlayShown)
+            assertTrue("toujours sur la recette", activity.current is WebRecipeScreen)
+        }
+    }
+
     @Test fun aSlowSiteDoesNotHoldTheOthersBack() {
         fakeSites()
         val quick = WebRecipes.fetchPage
@@ -360,6 +386,13 @@ class WebRecipesTest {
             waitFor("recette") { seen("Składniki").isNotEmpty() }
             repeat(40) { idle() }
             screenshot("web-$n")
+            find(android.widget.ImageView::class.java).firstOrNull { it.hasOnClickListeners() && it.drawable != null }?.let {
+                it.performClick()
+                repeat(20) { idle() }
+                settle()
+                screenshot("web-$n-photo")
+                activity.closeOverlay()
+            }
             activity.current!!.onKnob(4)
             activity.current!!.onKnobPress()
             activity.current!!.onKnob(3)
