@@ -28,7 +28,7 @@ object WebRecipes {
     var fetchPage: (String) -> String = { Http.get(it, maxBytes = MAX_PAGE_BYTES).body }
     var fetchImage: (String) -> ByteArray = { Http.bytes(it, maxBytes = MAX_IMAGE_BYTES) }
 
-    private val pages = Executors.newFixedThreadPool(2) { Thread(it, "toque-web").apply { isDaemon = true } }
+    private val pages = Executors.newFixedThreadPool(4) { Thread(it, "toque-web").apply { isDaemon = true } }
     private val images = Executors.newFixedThreadPool(3) {
         Thread(it, "toque-web-images").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
     }
@@ -39,7 +39,7 @@ object WebRecipes {
     /** Une page de résultats de [site] ; la réponse arrive sur le fil principal. */
     fun search(site: RecipeSite, query: String, page: Int, done: (Result<WebHits>) -> Unit) {
         val url = site.searchUrl(query, page)
-        load(searches, url, { site.readSearch(it, page) }, done)
+        load(searches, url, { site.readSearch(it, query, page) }, done)
     }
 
     fun recipe(site: RecipeSite, url: String, done: (Result<WebRecipe>) -> Unit) =

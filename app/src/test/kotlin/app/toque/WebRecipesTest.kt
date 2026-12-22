@@ -9,8 +9,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import app.toque.core.web.AniaGotuje
+import app.toque.core.web.CentrumRespo
+import app.toque.core.web.DoradcaSmaku
 import app.toque.core.web.KwestiaSmaku
+import app.toque.core.web.Przepisownia
+import app.toque.core.web.RecipeSites
+import app.toque.core.web.TyGotujesz
 import app.toque.core.web.WebHit
+import app.toque.core.web.Zmiksowane
 import app.toque.recipes.WebRecipes
 import app.toque.ui.screens.WebRecipeScreen
 import app.toque.ui.screens.WebRecipesScreen
@@ -135,9 +141,19 @@ class WebRecipesTest {
                 "aniagotuje.pl/szukaj" in url -> "<article><a href='/przepis/a1'><h2>Zupa A1</h2></a></article>"
                 "/przepis/a1" in url -> "<h1>Zupa A1</h1><section class='post-ingredients-group'><ul><li><span itemprop='recipeIngredient'>woda</span></li></ul></section>" +
                     "<div itemprop='recipeInstructions'><div class='step-name'>Krok 1: Gotuj</div><div class='step-text'><p>Zagotuj wodę.</p></div></div>"
-                else -> "<h1>Przerwa</h1>"
+                else -> nothing(url) ?: "<h1>Przerwa</h1>"
             }
         }
+    }
+
+    /** Page « rien trouvé » des autres sites. */
+    private fun nothing(url: String): String? = when {
+        "doradcasmaku.pl/przepisy-polecane" in url -> "<div class='recipes-search-list-page'>Nie znaleźliśmy przepisów</div>"
+        "przepisownia.pl/wyszukaj" in url -> "<input id='recipe-auto-suggestions'>"
+        "centrumrespo.pl/przepisy/?s=" in url -> "<div class='recipes__wrapper'></div>"
+        "zmiksowane.com/wyszukiwarka" in url -> "<p>Nie znaleziono przepisów</p>"
+        "tygotujesz.pl/przepisy#" in url -> "<a href='/przepisy/bigos'>Bigos</a>"
+        else -> null
     }
 
     private fun openSearch() {
@@ -154,7 +170,7 @@ class WebRecipesTest {
         click("zupa")
         waitFor("résultats") { seen("Zupa K1").isNotEmpty() }
         assertEquals(1, seen("Zupa A1").size)
-        assertEquals("une page par site", 2, asked.size)
+        assertEquals("une page par site", RecipeSites.ALL.size, asked.size)
         activity.push(WebRecipeScreen(activity, WebHit(AniaGotuje, "https://aniagotuje.pl/przepis/a1", "Zupa A1", "", "")))
         waitFor("recette") { seen("Zagotuj wodę.").isNotEmpty() }
         assertEquals(1, seen("woda").size)
@@ -178,7 +194,7 @@ class WebRecipesTest {
         openSearch()
         click("zupa")
         waitFor("résultats") { seen("Zupa A1").isNotEmpty() }
-        assertEquals(1, seen("Kwestia smaku ne répond pas. Vérifiez le Wi-Fi du robot.").size)
+        assertEquals(1, seen("Pas de réponse : Kwestia smaku. Vérifiez le Wi-Fi du robot.").size)
         activity.push(WebRecipeScreen(activity, WebHit(KwestiaSmaku, "https://www.kwestiasmaku.com/przepis/k1", "Zupa K1", "", "")))
         waitFor("message") { seen("Réessayer").isNotEmpty() }
     }
@@ -232,13 +248,30 @@ class WebRecipesTest {
         return out
     }
 
+    private fun grid() = find(android.widget.GridView::class.java).single()
+
+    @Test fun aSlowSiteDoesNotHoldTheOthersBack() {
+        fakeSites()
+        val quick = WebRecipes.fetchPage
+        val gate = java.util.concurrent.CountDownLatch(1)
+        WebRecipes.fetchPage = { url -> if ("kwestiasmaku" in url) gate.await(); quick(url) }
+        openSearch()
+        click("zupa")
+        waitFor("autres sites lus") { asked.size == RecipeSites.ALL.size - 1 }
+        pass(3_000)
+        assertEquals(1, seen("Zupa A1").size)
+        gate.countDown()
+        waitFor("site lent") { seen("Zupa K1").isNotEmpty() }
+        assertEquals("à la suite, sans rien déplacer", "Zupa A1", (grid().adapter.getItem(0) as WebHit).title)
+    }
+
     @Test fun fingerAndKnobScrollTheResultsAndTheRecipe() {
         fakeSites()
         val ingredients = (1..60).joinToString("") { "<li><span itemprop='recipeIngredient'>składnik $it</span></li>" }
         WebRecipes.fetchPage = { url ->
             asked += url
             when {
-                "kwestiasmaku" in url -> throw java.io.IOException("hors ligne")
+                "aniagotuje" !in url -> nothing(url) ?: throw java.io.IOException("hors ligne")
                 "/szukaj" in url -> {
                     val page = Regex("strona/(\\d+)").find(url)?.groupValues?.get(1)?.toInt() ?: 1
                     (1..12).joinToString("") { "<article><a href='/przepis/p$page-$it'><h2>Zupa $page-$it</h2></a><a href='/przepis/p$page-$it#vote'>4.8</a></article>" } +
@@ -252,7 +285,7 @@ class WebRecipesTest {
         click("zupa")
         waitFor("résultats") { seen("Zupa 1-1").isNotEmpty() }
         pass(500)
-        val grid = find(android.widget.GridView::class.java).single()
+        val grid = grid()
         assertEquals(0, grid.firstVisiblePosition)
         assertTrue("note dans la liste", seen("4,8").isNotEmpty())
         repeat(3) { drag(500f, 520f, 220f) }
@@ -309,9 +342,20 @@ class WebRecipesTest {
         waitFor("résultats") { seen("Pierogi ruskie").isNotEmpty() }
         repeat(60) { idle() }
         screenshot("web-3-results")
+        repeat(7) { activity.current!!.onKnob(-1) }
+        settle()
+        screenshot("web-3-filters")
+        grid().setSelection(8)
+        repeat(60) { idle() }
+        screenshot("web-3-more")
         for ((n, hit) in listOf(
             "4-kwestia" to WebHit(KwestiaSmaku, "https://www.kwestiasmaku.com/kuchnia_polska/pierogi/pierogi_ruskie/przepis.html", "Pierogi ruskie", "", ""),
-            "6-ania" to WebHit(AniaGotuje, "https://aniagotuje.pl/przepis/ryba-po-grecku", "Ryba po grecku", "", ""))) {
+            "6-ania" to WebHit(AniaGotuje, "https://aniagotuje.pl/przepis/ryba-po-grecku", "Ryba po grecku", "", ""),
+            "7-doradca" to WebHit(DoradcaSmaku, "https://www.doradcasmaku.pl/przepis-makowiec-japonski-376765", "Makowiec japoński", "", ""),
+            "8-przepisownia" to WebHit(Przepisownia, "https://www.przepisownia.pl/inne-dania-glowne-przepisy/pierogi-maryny/720vgkmg-255ca-821973-cfcd2-ln5thyjb", "Pierogi maryny", "", ""),
+            "9-respo" to WebHit(CentrumRespo, "https://centrumrespo.pl/przepisy/zupa-grzybowa-z-pieczonym-dorszem/", "Zupa grzybowa z pieczonym dorszem", "", ""),
+            "10-zmiksowane" to WebHit(Zmiksowane, "https://www.zmiksowane.com/przepis/wigilijna-zupa-rybna-z-kluseczkami/", "Wigilijna zupa rybna z kluseczkami", "", ""),
+            "11-tygotujesz" to WebHit(TyGotujesz, "https://tygotujesz.pl/przepisy/tarta-a-la-banoffee-pie", "Tarta à la banoffee pie", "", ""))) {
             activity.push(WebRecipeScreen(activity, hit))
             waitFor("recette") { seen("Składniki").isNotEmpty() }
             repeat(40) { idle() }

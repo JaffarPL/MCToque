@@ -39,11 +39,11 @@ class RecipeSitesTest {
         val html = """<h1 class="page-header">Wyniki wyszukiwania</h1>""" + kwestiaCard("/przepis/proba", "Pr&oacute;ba &amp; test") +
             kwestiaCard("https://example.com/reklama", "Reklama") +
             """<ul class="pagination"><li class="next last"><a href="/szukaj?page=1">dalej</a></li></ul>"""
-        val r = KwestiaSmaku.readSearch(html, 1)
+        val r = KwestiaSmaku.readSearch(html, "x", 1)
         assertEquals(listOf(WebHit(KwestiaSmaku, "https://www.kwestiasmaku.com/przepis/proba", "Próba & test", "Prosta \"domowa\"",
             "https://www.kwestiasmaku.com/files/a.jpg?itok=1", WebRating(4.67, 1635))), r.hits)
         assertTrue(r.more)
-        val none = KwestiaSmaku.readSearch("""<h1 class="page-header">Wyniki wyszukiwania</h1>""", 1)
+        val none = KwestiaSmaku.readSearch("""<h1 class="page-header">Wyniki wyszukiwania</h1>""", "x", 1)
         assertTrue(none.hits.isEmpty())
         assertFalse(none.more)
     }
@@ -52,11 +52,11 @@ class RecipeSitesTest {
         val html = """<article class="res-col"><a href="/przepis/proba"><h2>Próba</h2></a><a href="/przepis/proba"><img src="https://cdn.x.com/1500.jpg"
             srcset="https://cdn.x.com/180.jpg 180w, https://cdn.x.com/360.jpg 360w, https://cdn.x.com/720.jpg 720w"></a>
             <a href="/przepis/proba#vote">4.8</a></article><a href="/szukaj/strona/2?s=x">2</a><a href="/szukaj/strona/22?s=x">22</a>"""
-        val r = AniaGotuje.readSearch(html, 1)
+        val r = AniaGotuje.readSearch(html, "x", 1)
         assertEquals(listOf(WebHit(AniaGotuje, "https://aniagotuje.pl/przepis/proba", "Próba", "", "https://cdn.x.com/360.jpg", WebRating(4.8, 0))), r.hits)
         assertTrue(r.more)
-        assertFalse(AniaGotuje.readSearch(html, 2).more)
-        assertTrue(AniaGotuje.readSearch("<p>Brak wyników. Wyszukaj ponownie</p>", 1).hits.isEmpty())
+        assertFalse(AniaGotuje.readSearch(html, "x", 2).more)
+        assertTrue(AniaGotuje.readSearch("<p>Brak wyników. Wyszukaj ponownie</p>", "x", 1).hits.isEmpty())
     }
 
     @Test fun kwestiaRecipe() {
@@ -104,7 +104,7 @@ class RecipeSitesTest {
 
     @Test fun anUnknownPageIsReportedNotShownEmpty() {
         for (s in RecipeSites.ALL) {
-            assertThrows(SiteChangedException::class.java) { s.readSearch("<p>Przerwa techniczna</p>", 1) }
+            assertThrows(SiteChangedException::class.java) { s.readSearch("<p>Przerwa techniczna</p>", "x", 1) }
             assertThrows(SiteChangedException::class.java) { s.readRecipe("<h1>Przerwa</h1>", s.home) }
         }
     }

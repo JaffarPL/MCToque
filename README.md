@@ -161,8 +161,8 @@ distributions not tested yet.
   site's public API, nightly or on demand: no account, no server to run, no need for the stock app.
   Requests are spaced out and only new or changed recipes are downloaded again. The recipes already
   in the stock app can still be imported instead.
-- **Polish recipe websites**: *Web recipes* on the Home screen searches Kwestia smaku and Ania gotuje and
-  shows their recipes in Toque's own screens. View only: nothing is adapted to the robot.
+- **Polish recipe websites**: *Web recipes* on the Home screen searches Kwestia smaku, Ania gotuje, Doradca
+  smaku, Przepisownia, Centrum Respo, Zmiksowane and Ty gotujesz, and shows their recipes in Toque's own screens. View only: nothing is adapted to the robot.
 - **Community recipes from [toqueapp.org](https://toqueapp.org)**: recipes shared by Toque users
   arrive on the robot (*Settings › Recipes › toqueapp.org*), no account needed. With a free Toque account
   (optional, offered once and never again if declined; linked on the same page), the site's

@@ -43,7 +43,7 @@ class WebRecipeScreen(a: MainActivity, private val hit: WebHit) : Screen(a) {
         WebRecipes.recipe(hit.site, hit.url) { r ->
             r.fold({ show(it) }, {
                 a.app.log.write("web", "${hit.url} : $it")
-                message(WebRecipesScreen.reason(hit.site, it), retry = true)
+                message(WebRecipesScreen.reasons(mapOf(hit.site to it)).single(), retry = true)
             })
         }
     }

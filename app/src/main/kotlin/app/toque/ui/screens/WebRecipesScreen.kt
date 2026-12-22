@@ -16,6 +16,7 @@ import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -37,7 +38,7 @@ import app.toque.ui.TouchWatch
 import app.toque.ui.Ui
 
 /**
- * Recherche dans les recettes de Kwestia smaku et d'Ania gotuje, avec les écrans de Toque. Les sites ne
+ * Recherche dans les recettes des sites de [RecipeSites], avec les écrans de Toque. Les sites ne
  * sont interrogés que quand on lance une recherche (touche Rechercher, idée) ou qu'on arrive au bout de la liste.
  */
 class WebRecipesScreen(a: MainActivity) : Screen(a) {
@@ -45,6 +46,7 @@ class WebRecipesScreen(a: MainActivity) : Screen(a) {
 
     private lateinit var input: EditText
     private lateinit var clear: View
+    private lateinit var filters: HorizontalScrollView
     private lateinit var chips: LinearLayout
     private lateinit var grid: GridView
     private lateinit var notice: TextView
@@ -84,7 +86,7 @@ class WebRecipesScreen(a: MainActivity) : Screen(a) {
             setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(21f))
             setTextColor(Ui.TEXT)
             setHintTextColor(Ui.TEXT3)
-            hint = tr("Chercher dans Kwestia smaku et Ania gotuje…")
+            hint = tr("Rechercher une recette…")
             background = null
             setSingleLine()
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
@@ -103,12 +105,16 @@ class WebRecipesScreen(a: MainActivity) : Screen(a) {
         bar.addView(Ui.button(c, tr("Rechercher"), Ui.Style.PRIMARY, height = 60, textSize = 18f) { submit(input.text.toString()) })
         root.addView(bar)
 
-        val filters = Ui.horizontal(c)
+        // Plus de sites que la largeur de l'écran : la rangée glisse, et un site coupé au bord le montre.
         chips = Ui.horizontal(c)
-        filters.addView(chips)
-        notice = Ui.ellipsize(Ui.text(c, "", 15f, Ui.WARN))
-        filters.addView(notice, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = Ui.u(8) })
-        root.addView(filters, Ui.lp(t = 10, b = 10))
+        filters = HorizontalScrollView(c).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(chips)
+        }
+        root.addView(filters, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10, b = 10))
+        notice = Ui.ellipsize(Ui.text(c, "", 15f, Ui.WARN), 2)
+        root.addView(notice, Ui.lp(b = 8))
 
         val body = FrameLayout(c)
         grid = GridView(c).apply {
@@ -205,30 +211,40 @@ class WebRecipesScreen(a: MainActivity) : Screen(a) {
         grid.setSelection(0)
     }
 
-    /** Une page de plus à chaque site qui en a encore ; affichées ensemble, pour que la liste ne bouge pas sous le doigt. */
+    /**
+     * Une page de plus à chaque site qui en a encore. Les réponses arrivées dans les [WAIT_MS] sont mêlées ;
+     * un site plus lent s'ajoute au bout, sans retenir les autres ni bouger la liste sous le doigt.
+     */
     private fun loadMore() {
         if (loading || next.isEmpty()) return
         loading = true
         val gen = generation
         val asked = LinkedHashMap(next)
-        val answers = HashMap<RecipeSite, Result<WebHits>>()
-        refresh()
-        for ((site, page) in asked) WebRecipes.search(site, query, page) { r ->
-            if (gen != generation) return@search
-            answers[site] = r
-            if (answers.size < asked.size) return@search
-            loading = false
-            for ((s, p) in asked) {
-                val ok = answers[s]?.getOrNull()
-                if (ok != null && ok.more) next[s] = p + 1 else next.remove(s)
-                answers[s]?.exceptionOrNull()?.let {
+        val answers = LinkedHashMap<RecipeSite, Result<WebHits>>()
+        var left = asked.size
+        var waiting = true
+        fun show() {
+            if (gen != generation) return
+            for ((s, r) in answers) {
+                val ok = r.getOrNull()
+                if (ok != null && ok.more) next[s] = asked.getValue(s) + 1 else next.remove(s)
+                r.exceptionOrNull()?.let {
                     failures[s] = it
                     a.app.log.write("web", "${s.domain} : $it")
                 }
             }
             val fresh = RecipeSites.interleave(asked.keys.mapNotNull { answers[it]?.getOrNull()?.hits })
+            answers.clear()
             hits = (hits + fresh).distinctBy { it.url }
+            loading = left > 0
             refresh()
+        }
+        refresh()
+        view.postDelayed({ waiting = false; if (left > 0) show() }, WAIT_MS)
+        for ((site, page) in asked) WebRecipes.search(site, query, page) { r ->
+            answers[site] = r
+            left--
+            if (left == 0 || !waiting) show()
         }
     }
 
@@ -237,7 +253,8 @@ class WebRecipesScreen(a: MainActivity) : Screen(a) {
         clear.visibility = if (query.isEmpty() && input.text.isEmpty()) View.INVISIBLE else View.VISIBLE
         val allFailed = hits.isEmpty() && failures.isNotEmpty()
         notice.text = if (allFailed) "" else if (loading && hits.isNotEmpty()) tr("Recherche…")
-            else failures.entries.joinToString(" ") { (s, e) -> reason(s, e) }
+            else reasons(failures).joinToString(" ")
+        notice.visibility = if (notice.text.isEmpty()) View.GONE else View.VISIBLE
         notice.setTextColor(if (loading) Ui.TEXT2 else Ui.WARN)
         empty.visibility = if (hits.isEmpty()) View.VISIBLE else View.GONE
         ideas.visibility = if (query.isEmpty()) View.VISIBLE else View.GONE
@@ -245,7 +262,7 @@ class WebRecipesScreen(a: MainActivity) : Screen(a) {
         emptyText.text = when {
             query.isEmpty() -> tr("Cherchez un plat ou un ingrédient, en polonais.")
             loading -> tr("Recherche…")
-            allFailed -> failures.entries.joinToString("\n") { (s, e) -> reason(s, e) }
+            allFailed -> reasons(failures).joinToString("\n")
             else -> tr("Aucune recette pour « %s ».", query)
         }
     }
@@ -258,7 +275,7 @@ class WebRecipesScreen(a: MainActivity) : Screen(a) {
 
     override fun onKeyboard(visible: Boolean) {
         // Clavier ouvert : les idées et les sites laissent la place au champ et au message.
-        (chips.parent as View).visibility = if (visible) View.GONE else View.VISIBLE
+        filters.visibility = if (visible) View.GONE else View.VISIBLE
     }
 
     override fun onHide() = knob.hide()
@@ -274,6 +291,7 @@ class WebRecipesScreen(a: MainActivity) : Screen(a) {
         override fun mark(i: Int, on: Boolean) {
             val v = top.getOrNull(i)
             if (v != null) {
+                if (on && i in siteChips.indices) filters.smoothScrollTo(v.left - Ui.u(60), 0)
                 KnobFocus.frame(v, on, 40f, lit = i in siteChips.indices && RecipeSites.ALL.getOrNull(i - 1) === only)
                 return
             }
@@ -366,7 +384,8 @@ class WebRecipesScreen(a: MainActivity) : Screen(a) {
 
     companion object {
         private const val COLUMNS = 4
-        /** Les deux sites sont en polonais : ces mots partent tels quels dans leur recherche. */
+        private const val WAIT_MS = 2_500L
+        /** Les sites sont en polonais : ces mots partent tels quels dans leur recherche. */
         private val IDEAS = listOf("zupa", "pierogi", "kurczak", "makaron", "naleśniki", "sernik", "chleb")
 
         private fun number(r: WebRating): String = String.format(I18n.locale, "%.1f", r.value)
@@ -377,9 +396,12 @@ class WebRecipesScreen(a: MainActivity) : Screen(a) {
             addView(Ui.text(c, if (r.votes > 0) tr("%s/5 · %d notes", number(r), r.votes) else "${number(r)}/5", 17f, Ui.TEXT))
         }
 
-        /** Pourquoi un site n'a rien rendu, en une phrase. */
-        fun reason(s: RecipeSite, e: Throwable): String =
-            if (e is SiteChangedException) tr("%s a changé : Toque ne sait plus lire ses pages.", s.name)
-            else tr("%s ne répond pas. Vérifiez le Wi-Fi du robot.", s.name)
+        /** Pourquoi des sites n'ont rien rendu : une phrase par raison, avec les sites qu'elle touche. */
+        fun reasons(failures: Map<RecipeSite, Throwable>): List<String> {
+            val (changed, silent) = failures.keys.partition { failures[it] is SiteChangedException }
+            return listOfNotNull(
+                silent.takeIf { it.isNotEmpty() }?.let { l -> tr("Pas de réponse : %s. Vérifiez le Wi-Fi du robot.", l.joinToString { it.name }) },
+                changed.takeIf { it.isNotEmpty() }?.let { l -> tr("Pages changées : %s. Toque ne sait plus les lire.", l.joinToString { it.name }) })
+        }
     }
 }
