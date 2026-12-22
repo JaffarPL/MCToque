@@ -8,8 +8,10 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import android.webkit.WebView
-import app.toque.ui.screens.HomeScreen
+import app.toque.core.web.AniaGotuje
+import app.toque.core.web.KwestiaSmaku
+import app.toque.core.web.WebHit
+import app.toque.recipes.WebRecipes
 import app.toque.ui.screens.WebRecipeScreen
 import app.toque.ui.screens.WebRecipesScreen
 import app.toque.core.i18n.I18n
@@ -17,7 +19,6 @@ import app.toque.machine.MachineService
 import app.toque.ui.MainActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,7 +33,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.Duration
 
-/** Recettes du web : menu des sites, lecture d'un site, retour, liens qui en sortent. */
+/** Recettes du web : recherche dans les deux sites, lecture d'une recette, site en panne, molette. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "fr-rFR-w1024dp-h600dp-land-mdpi", application = ScreenshotApp::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -45,6 +46,8 @@ class WebRecipesTest {
     private val app get() = RuntimeEnvironment.getApplication() as ScreenshotApp
 
     @After fun tearDown() {
+        WebRecipes.forget()
+        if (activityController == null) return // essai ignoré : rien n'a démarré
         try { app.machine.stop() } catch (_: Throwable) {}
         try { activityController?.pause()?.stop()?.destroy() } catch (_: Throwable) {}
         try { serviceController?.destroy() } catch (_: Throwable) {}
@@ -110,84 +113,127 @@ class WebRecipesTest {
         idle(2)
     }
 
-    private fun webView(v: View = decor): WebView? {
-        if (v is WebView) return v
-        if (v is ViewGroup) for (i in 0 until v.childCount) webView(v.getChildAt(i))?.let { return it }
-        return null
-    }
-
     private fun screenshot(name: String) {
         val bmp = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
         decor.draw(Canvas(bmp))
         File(outDir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun homeTileOpensTheMenuThenTheSite() {
-        start()
-        screenshot("web-home-fr")
-        click("Recettes\ndu web")
-        click("Ania gotuje")
-        assertTrue(activity.current is WebRecipeScreen)
-        assertEquals("https://aniagotuje.pl/", shadowOf(webView()!!).lastLoadedUrl)
-    }
+    /** Pages demandées aux sites, dans l'ordre. */
+    private val asked: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
 
-    @Test fun polishScreens() {
-        app.prefs.language = "pl"
-        I18n.select("pl")
-        start()
-        screenshot("web-home-pl")
-        click("Przepisy\nz sieci")
-        screenshot("web-menu-pl")
-        for (site in listOf("Kwestia smaku", "Ania gotuje")) {
-            click(site)
-            screenshot("web-frame-" + site.substringBefore(' ').lowercase())
-            activity.back()
-            idle(2)
+    /** Deux petits sites factices, à la structure des vrais (voir RecipeSitesTest, dans core). */
+    private fun fakeSites(kwestiaDown: Boolean = false) {
+        WebRecipes.forget()
+        WebRecipes.fetchImage = { throw java.io.IOException("pas de photo") }
+        WebRecipes.fetchPage = { url ->
+            asked += url
+            when {
+                kwestiaDown && "kwestiasmaku" in url -> throw java.io.IOException("hors ligne")
+                "kwestiasmaku.com/szukaj" in url -> "<h1>Wyniki wyszukiwania</h1>" + (1..2).joinToString("") {
+                    "<div class='node node-przepis node-teaser'><div class='field-name-title'><a href='/przepis/k$it'>Zupa K$it</a></div></div>" }
+                "aniagotuje.pl/szukaj" in url -> "<article><a href='/przepis/a1'><h2>Zupa A1</h2></a></article>"
+                "/przepis/a1" in url -> "<h1>Zupa A1</h1><section class='post-ingredients-group'><ul><li><span itemprop='recipeIngredient'>woda</span></li></ul></section>" +
+                    "<div itemprop='recipeInstructions'><div class='step-name'>Krok 1: Gotuj</div><div class='step-text'><p>Zagotuj wodę.</p></div></div>"
+                else -> "<h1>Przerwa</h1>"
+            }
         }
     }
 
-    @Test fun backGoesThroughThePagesBeforeLeaving() {
+    private fun openSearch() {
         start()
         click("Recettes\ndu web")
-        click("Kwestia smaku")
-        val web = webView()!!
-        shadowOf(web).pushEntryToHistory("https://www.kwestiasmaku.com/")
-        shadowOf(web).pushEntryToHistory("https://www.kwestiasmaku.com/przepis/a")
-        activity.back()
-        idle()
-        assertTrue(activity.current is WebRecipeScreen)
-        activity.back()
-        idle(2)
         assertTrue(activity.current is WebRecipesScreen)
-        assertTrue("moteur du navigateur libéré", shadowOf(web).wasDestroyCalled())
+    }
+
+    @Test fun oneSearchCoversBothSitesAndOpensTheRecipe() {
+        fakeSites()
+        openSearch()
+        screenshot("web-home-fr")
+        assertTrue("rien n'est demandé avant une recherche", asked.isEmpty())
+        click("zupa")
+        waitFor("résultats") { seen("Zupa K1").isNotEmpty() }
+        assertEquals(1, seen("Zupa A1").size)
+        assertEquals("une page par site", 2, asked.size)
+        activity.push(WebRecipeScreen(activity, WebHit(AniaGotuje, "https://aniagotuje.pl/przepis/a1", "Zupa A1", "", "")))
+        waitFor("recette") { seen("Zagotuj wodę.").isNotEmpty() }
+        assertEquals(1, seen("woda").size)
         activity.back()
-        assertTrue(activity.current is HomeScreen)
-    }
-
-    @Test fun homeLeavesTheSiteAtOnce() {
-        start()
-        click("Recettes\ndu web")
-        click("Kwestia smaku")
-        val web = webView()!!
-        shadowOf(web).pushEntryToHistory("https://www.kwestiasmaku.com/")
-        shadowOf(web).pushEntryToHistory("https://www.kwestiasmaku.com/przepis/a")
-        activity.home()
         idle(2)
-        assertTrue(activity.current is HomeScreen)
-        assertTrue(shadowOf(web).wasDestroyCalled())
+        assertEquals("les résultats sont toujours là", 1, seen("Zupa K2").size)
     }
 
-    @Test fun linksOutOfTheSiteDoNotOpen() {
+    @Test fun oneSiteOnly() {
+        fakeSites()
+        openSearch()
+        click("Ania gotuje")
+        click("zupa")
+        waitFor("résultats") { seen("Zupa A1").isNotEmpty() }
+        assertTrue(asked.all { "aniagotuje.pl" in it })
+        assertTrue(seen("Zupa K1").isEmpty())
+    }
+
+    @Test fun aSiteDownIsSaidAndTheOtherStillAnswers() {
+        fakeSites(kwestiaDown = true)
+        openSearch()
+        click("zupa")
+        waitFor("résultats") { seen("Zupa A1").isNotEmpty() }
+        assertEquals(1, seen("Kwestia smaku ne répond pas. Vérifiez le Wi-Fi du robot.").size)
+        activity.push(WebRecipeScreen(activity, WebHit(KwestiaSmaku, "https://www.kwestiasmaku.com/przepis/k1", "Zupa K1", "", "")))
+        waitFor("message") { seen("Réessayer").isNotEmpty() }
+    }
+
+    @Test fun theKnobPicksAnIdeaThenARecipe() {
+        fakeSites()
+        openSearch()
+        val screen = activity.current!!
+        screen.onKnob(1)
+        screen.onKnobPress()
+        waitFor("résultats") { seen("Zupa K1").isNotEmpty() }
+        idle(2)
+        screen.onKnob(1)
+        screen.onKnobPress()
+        idle(2)
+        assertTrue(activity.current is WebRecipeScreen)
+        assertEquals("Zupa K1", activity.current!!.title)
+    }
+
+    /** Vraies pages déjà enregistrées, pour les captures : -Dtoque.webPages=<dossier>. Sinon ignoré. */
+    @Test fun screenshotsWithSavedPages() {
+        val dir = System.getProperty("toque.webPages")
+        org.junit.Assume.assumeTrue(dir != null)
+        fun saved(url: String) = File(dir, java.security.MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) })
+        fun read(url: String): ByteArray {
+            val f = saved(url)
+            if (!f.exists()) { File(dir, "missing.txt").appendText(url + "\n"); throw java.io.IOException("absent") }
+            return f.readBytes()
+        }
+        WebRecipes.forget()
+        WebRecipes.fetchPage = { String(read(it), Charsets.UTF_8) }
+        WebRecipes.fetchImage = { read(it) }
+        app.prefs.language = "pl"
+        I18n.select("pl")
         start()
-        activity.push(WebRecipesScreen(activity))
-        idle()
-        click("Kwestia smaku")
-        val web = webView()!!
-        val client = shadowOf(web).webViewClient
-        @Suppress("DEPRECATION")
-        fun blocked(url: String) = client.shouldOverrideUrlLoading(web, url)
-        assertFalse(blocked("https://www.kwestiasmaku.com/przepis/a"))
-        assertTrue(blocked("https://example.com/"))
-        assertTrue(blocked("intent://scan/#Intent;end"))
+        screenshot("web-1-home")
+        click("Przepisy\nz sieci")
+        screenshot("web-2-search")
+        click("pierogi")
+        waitFor("résultats") { seen("Pierogi ruskie").isNotEmpty() }
+        repeat(60) { idle() }
+        screenshot("web-3-results")
+        for ((n, hit) in listOf(
+            "4-kwestia" to WebHit(KwestiaSmaku, "https://www.kwestiasmaku.com/kuchnia_polska/pierogi/pierogi_ruskie/przepis.html", "Pierogi ruskie", "", ""),
+            "6-ania" to WebHit(AniaGotuje, "https://aniagotuje.pl/przepis/ryba-po-grecku", "Ryba po grecku", "", ""))) {
+            activity.push(WebRecipeScreen(activity, hit))
+            waitFor("recette") { seen("Składniki").isNotEmpty() }
+            repeat(40) { idle() }
+            screenshot("web-$n")
+            activity.current!!.onKnob(4)
+            activity.current!!.onKnobPress()
+            activity.current!!.onKnob(3)
+            pass(1_000)
+            screenshot("web-$n-scrolled")
+            activity.back()
+        }
     }
 }
