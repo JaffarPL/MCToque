@@ -404,6 +404,13 @@ class Prefs(context: Context) {
         p.edit().remove("tandoorUrl").remove("tandoorToken").remove("tandoorLastResult").remove("tandoorLastMs").apply()
     }
 
+    // ------------------------------------------------------------------ radio Internet
+
+    /** Dernière station écoutée et favoris, au format de [app.toque.core.radio.RadioStations.encode]. */
+    var radioStation: String by stringPref("radioStation", "")
+    var radioFavorites: String by stringPref("radioFavorites", "")
+    var radioVolume: Int by intPref("radioVolume", 7)
+
     /** Oublie le serveur Mealie relié. */
     fun forgetMealie() {
         p.edit().remove("mealieUrl").remove("mealieToken").remove("mealieTokenId").remove("mealieLastResult").remove("mealieLastMs").apply()

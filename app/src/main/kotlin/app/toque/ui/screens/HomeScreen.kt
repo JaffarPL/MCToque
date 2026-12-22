@@ -152,6 +152,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         val (t5, s5) = tile(Icon.Kind.STAR, tr("Favoris")) { a.push(RecipesScreen(a, favorites = true)) }
         favSub = s5
         row2.addView(t5, tileLp(true))
+        row2.addView(tile(Icon.Kind.RADIO, tr("Radio"), hasSub = false) { a.push(RadioScreen(a)) }.first, tileLp(true))
         // Sous-titre seulement quand une nouvelle version de Toque attend d'être installée.
         val (t6, s6) = tile(Icon.Kind.SETTINGS, tr("Réglages")) { a.push(SettingsScreen(a)) }
         settingsSub = s6
@@ -166,7 +167,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         return watch
     }
 
-    /** La molette sur l'accueil : recherche, raccourcis, cartes, puis les six tuiles. */
+    /** La molette sur l'accueil : recherche, raccourcis, cartes, puis les tuiles. */
     private inner class HomeKnob : KnobFocus.Slots {
         override val size: Int get() = knobTargets.size
         /** Au premier cran : la recette en cours s'il y en a une, sinon « Recettes ». */

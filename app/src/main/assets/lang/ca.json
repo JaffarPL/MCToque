@@ -1138,5 +1138,21 @@
   "Certificat du serveur Tandoor non reconnu": "Certificat del servidor Tandoor no reconegut",
   "Source": "Origen",
   "fin %s": "fi %s",
-  "fin estimée vers %s": "final estimat cap a les %s"
+  "fin estimée vers %s": "final estimat cap a les %s",
+  "Radio": "Ràdio",
+  "Baisser le volume": "Abaixa el volum",
+  "Monter le volume": "Apuja el volum",
+  "Volume": "Volum",
+  "Chercher une station…": "Cerca una emissora…",
+  "Les plus écoutées": "Les més escoltades",
+  "L'annuaire des radios ne répond pas. Vérifiez le Wi-Fi du robot.": "El directori de ràdios no respon. Comproveu el Wi-Fi del robot.",
+  "Aucune station trouvée": "No s'ha trobat cap emissora",
+  "Mettre la radio en pause": "Posa la ràdio en pausa",
+  "Écouter la radio": "Escolta la ràdio",
+  "Choisissez une station": "Trieu una emissora",
+  "La radio continue pendant que vous cuisinez.": "La ràdio continua sonant mentre cuineu.",
+  "%s ne répond pas": "%s no respon",
+  "Retirer des favoris": "Treu dels preferits",
+  "Ajouter aux favoris": "Afegeix als preferits",
+  "Réessayer": "Torna-ho a provar"
 }

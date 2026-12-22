@@ -1138,5 +1138,21 @@
   "Certificat du serveur Tandoor non reconnu": "Сертифікат сервера Tandoor не розпізнано",
   "Source": "Джерело",
   "fin %s": "кінець %s",
-  "fin estimée vers %s": "орієнтовне завершення близько %s"
+  "fin estimée vers %s": "орієнтовне завершення близько %s",
+  "Radio": "Радіо",
+  "Baisser le volume": "Тихіше",
+  "Monter le volume": "Гучніше",
+  "Volume": "Гучність",
+  "Chercher une station…": "Знайти станцію…",
+  "Les plus écoutées": "Найпопулярніші",
+  "L'annuaire des radios ne répond pas. Vérifiez le Wi-Fi du robot.": "Каталог радіостанцій не відповідає. Перевірте Wi-Fi робота.",
+  "Aucune station trouvée": "Станцій не знайдено",
+  "Mettre la radio en pause": "Призупинити радіо",
+  "Écouter la radio": "Увімкнути радіо",
+  "Choisissez une station": "Виберіть станцію",
+  "La radio continue pendant que vous cuisinez.": "Радіо грає, поки ви готуєте.",
+  "%s ne répond pas": "%s не відповідає",
+  "Retirer des favoris": "Вилучити з улюблених",
+  "Ajouter aux favoris": "Додати до улюблених",
+  "Réessayer": "Спробувати ще раз"
 }

@@ -226,6 +226,11 @@ distributions pas encore essayées.
   chacune, avec leur langue sur la vignette, et leurs catégories prennent les noms de votre langue.
   La langue du catalogue Lidl peut aussi être choisie (par exemple les recettes espagnoles avec
   l'interface en catalan).
+- **Radio Internet** : choisissez une station dans le menu *Radio* (accueil ou barre du haut) : vos favoris,
+  les plus écoutées de votre pays, ou une recherche dans l'annuaire libre
+  [Radio Browser](https://www.radio-browser.info), sans compte. La barre du haut montre la station qui joue,
+  avec lecture / pause, sur tous les écrans. La radio a son propre volume et baisse le temps d'une sonnerie
+  de minuteur, d'une pesée ou d'une alerte.
 - **Sons** : une cloche sonne quand la quantité à peser est atteinte (son au choix dans les
   Réglages), et une mélodie forte retentit à la fin du dernier programme de la recette. Un réglage
   vérifié (« J'ai vérifié ce réglage ») est mémorisé pour les prochaines fois.
@@ -292,6 +297,7 @@ s'arrête si vous les bloquez. Les téléphones (Toque Compagnon) n'utilisent qu
 | `api.github.com`, `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | Mises à jour (*Réglages › Mises à jour*) | Aucune mise à jour proposée ; installer une nouvelle version depuis un PC |
 | `ipwho.is`, `get.geojs.io`, `ipapi.co`, `ip-api.com` (essayés l'un après l'autre) | Fuseau horaire automatique, d'après l'adresse Internet | Choisir le fuseau à la main (*Réglages › Langue et heure*) : Toque n'en contacte alors aucun |
 | Le serveur d'heure d'Android (NTP), puis `connectivitycheck.gstatic.com` et `ip-api.com` en HTTP simple | L'horloge : le robot n'a pas de pile d'horloge et démarre en 2010 ; tant que l'heure est fausse, les adresses en HTTPS sont refusées | Indiquer à Android un serveur d'heure que vous autorisez : `adb shell settings put global ntp_server <votre box>`, puis redémarrer le robot |
+| `all.api.radio-browser.info`, `de1.api.radio-browser.info`, `fi1.api.radio-browser.info` (essayés tour à tour), puis l'adresse de la station choisie | Radio Internet : la liste des stations, puis le son | Pas de radio |
 | Votre serveur Mealie, si vous en avez réglé un | Recettes Mealie | Pas de recettes Mealie |
 | Votre serveur Tandoor, si vous en avez réglé un | Recettes Tandoor | Pas de recettes Tandoor |
 

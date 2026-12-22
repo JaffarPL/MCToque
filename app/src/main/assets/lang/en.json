@@ -1138,5 +1138,21 @@
   "Certificat du serveur Tandoor non reconnu": "Tandoor server certificate not recognised",
   "Source": "Source",
   "fin %s": "ends %s",
-  "fin estimée vers %s": "estimated end around %s"
+  "fin estimée vers %s": "estimated end around %s",
+  "Radio": "Radio",
+  "Baisser le volume": "Turn the volume down",
+  "Monter le volume": "Turn the volume up",
+  "Volume": "Volume",
+  "Chercher une station…": "Search for a station…",
+  "Les plus écoutées": "Most listened to",
+  "L'annuaire des radios ne répond pas. Vérifiez le Wi-Fi du robot.": "The radio directory is not answering. Check the robot's Wi-Fi.",
+  "Aucune station trouvée": "No station found",
+  "Mettre la radio en pause": "Pause the radio",
+  "Écouter la radio": "Play the radio",
+  "Choisissez une station": "Choose a station",
+  "La radio continue pendant que vous cuisinez.": "The radio keeps playing while you cook.",
+  "%s ne répond pas": "%s is not responding",
+  "Retirer des favoris": "Remove from favorites",
+  "Ajouter aux favoris": "Add to favorites",
+  "Réessayer": "Try again"
 }
