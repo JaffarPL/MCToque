@@ -7,6 +7,7 @@ import android.os.Looper
 import app.toque.Http
 import app.toque.ToqueApp
 import app.toque.core.i18n.I18n
+import app.toque.core.radio.AudioFrames
 import app.toque.core.radio.IcyTitle
 import app.toque.core.radio.RadioStation
 import app.toque.core.radio.RadioStations
@@ -48,7 +49,12 @@ class Radio(private val app: ToqueApp) {
     private var ducked = false
 
     /** Essais : lecteur et annuaire de remplacement. */
-    var newPlayer: (String, Float, StreamPlayer.Events) -> StreamPlayer = { url, volume, events -> AndroidStreamPlayer(url, volume, events) }
+    var newPlayer: (String, Float, StreamPlayer.Events) -> StreamPlayer = { url, volume, events ->
+        // HLS (listes .m3u8) : le lecteur d'Android sait le lire tel quel. Sinon le flux est décodé ici : le lecteur
+        // d'Android 6 du robot met plus de 20 s à en reconnaître le format avant de jouer (voir DecodingStreamPlayer).
+        if (isHls(url)) AndroidStreamPlayer(url, volume, events)
+        else DecodingStreamPlayer(url, AudioFrames.codecForName(station?.codec.orEmpty()), volume, events)
+    }
     var fetch: (String) -> String = { url -> Http.get(url, timeoutMs = 10_000).body }
 
     var state = State.STOPPED
@@ -269,7 +275,10 @@ class Radio(private val app: ToqueApp) {
 
     companion object {
         const val MAX_VOLUME = 10
-        const val CONNECT_MS = 20_000L
+        /** Sans son au bout de ce délai, nouvel essai (le flux décodé ici démarre en quelques secondes). */
+        const val CONNECT_MS = 30_000L
+
+        fun isHls(url: String) = url.substringBefore('?').lowercase().endsWith(".m3u8")
         private const val STEADY_MS = 30_000L
         private const val TITLE_MS = 30_000L
         /** Attente avant chaque nouvel essai. */
