@@ -41,6 +41,8 @@ class MoreRecipeSitesTest {
         val recipe = DoradcaSmaku.readRecipe("$data<ul><li>Raz</li></ul><p>Inny tekst.</p><p>Raz, <b>dwa</b>.</p><p>Trzy.</p>", "u")
         assertEquals("Próba & test", recipe.title)
         assertEquals("https://x.com/a.jpg", recipe.image)
+        assertEquals("la grande photo", "https://x.com/grande.jpg",
+            DoradcaSmaku.readRecipe("<meta property=\"og:image\" content=\"https://x.com/grande.jpg\"/>$data", "u").image)
         assertEquals(WebRating(4.87, 23), recipe.rating)
         assertEquals(listOf("Czas przygotowania: 1 godz. 30 min", "Porcje: 2"), recipe.facts)
         assertEquals(listOf(WebSection("", listOf("Raz, dwa.", "Trzy."))), recipe.steps)

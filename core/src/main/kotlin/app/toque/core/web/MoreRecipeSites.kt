@@ -87,7 +87,9 @@ object DoradcaSmaku : RecipeSite("Doradca smaku", "doradcasmaku.pl", "https://ww
         val paragraphs = root.all { it.tag == "p" }.map { it.text() }
             .filter { t -> letters(t).let { it.isNotEmpty() && it in whole } }.distinct()
         val steps = if (letters(paragraphs.joinToString("")).length >= whole.length * 9 / 10) paragraphs else data.steps
-        return WebRecipe(this, url, data.text("name"), picture(data.image), data.text("description"), data.facts,
+        // La photo des données est une vignette (200 x 140) ; celle d'og:image est la grande.
+        val photo = root.first { it.tag == "meta" && it.attr("property") == "og:image" }?.attr("content")?.takeIf { it.isNotEmpty() }
+        return WebRecipe(this, url, data.text("name"), picture(photo ?: data.image), data.text("description"), data.facts,
             lines(data.ingredients), lines(steps), data.rating)
     }
 
