@@ -51,6 +51,7 @@ import app.toque.ui.screens.CookScreen
 import app.toque.ui.screens.HomeScreen
 import app.toque.ui.screens.KnobSetupScreen
 import app.toque.ui.screens.ManualScreen
+import app.toque.ui.screens.RadioScreen
 import app.toque.ui.screens.SettingsScreen
 import app.toque.ui.screens.SiteLinkScreen
 import java.text.SimpleDateFormat
@@ -111,6 +112,7 @@ class MainActivity : Activity() {
     private var swallowKnobPress = false
     private lateinit var timerAlarm: TimerAlarm
     private var unsubscribeTimers: (() -> Unit)? = null
+    private var unsubscribeRadio: (() -> Unit)? = null
     private var activityStopped = false
     /** La fenêtre ouverte laisse la barre machine (et son bouton Stop) hors du voile. */
     private var overlaySparesBar = false
@@ -404,6 +406,7 @@ class MainActivity : Activity() {
         standby.start()
         updates.onStart()
         startTimers()
+        startRadio()
         root.postDelayed(syncCheck, 60_000)
         if (activityStopped) {
             activityStopped = false
@@ -431,6 +434,20 @@ class MainActivity : Activity() {
             toast(tr("Minuteur arrêté par le redémarrage du robot : %s", timers.lost.joinToString(", ") { it.label }), Ui.WARN)
             timers.lost = emptyList()
         }
+    }
+
+    // ------------------------------------------------------------------ radio
+
+    private fun startRadio() {
+        val radio = app.radio
+        unsubscribeRadio = radio.listen { topBar.showRadio(radio) }
+        radio.onFailed = { toast(tr("%s ne répond pas", it.name), Ui.WARN) }
+        topBar.showRadio(radio)
+    }
+
+    /** Écran Radio, depuis la barre du haut ; il ne s'empile pas sur lui-même. */
+    fun openRadio() {
+        if (current !is RadioScreen) push(RadioScreen(this))
     }
 
     /** Hauteur de la barre machine quand elle est affichée (à laisser libre), 0 sinon. */
@@ -523,6 +540,12 @@ class MainActivity : Activity() {
         unsubscribeTimers?.invoke()
         unsubscribeTimers = null
         Timers.of(this).onRing = null
+        unsubscribeRadio?.invoke()
+        unsubscribeRadio = null
+        app.radio.onFailed = null
+        // Toque quitte l'écran (appli d'origine…) : plus de bouton pour couper la radio. Pas quand l'interface
+        // est seulement reconstruite (langue, thème).
+        if (!isChangingConfigurations) app.radio.stop()
         unsubscribe?.invoke()
         unsubscribeEvents?.invoke()
         unsubscribeCompanion?.invoke()
@@ -825,6 +848,7 @@ class MainActivity : Activity() {
     fun chime(times: Int = 1) {
         if (!prefs.sound) return
         val t = tone ?: return
+        Sounds.onSound?.invoke(times * 260)
         for (i in 0 until times) main.postDelayed({
             try {
                 t.startTone(if (times >= 3) ToneGenerator.TONE_PROP_NACK else ToneGenerator.TONE_PROP_ACK, 180)

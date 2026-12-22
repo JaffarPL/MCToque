@@ -1138,5 +1138,21 @@
   "Certificat du serveur Tandoor non reconnu": "Zertifikat des Tandoor-Servers nicht erkannt",
   "Source": "Quelle",
   "fin %s": "Ende %s",
-  "fin estimée vers %s": "voraussichtlich fertig gegen %s"
+  "fin estimée vers %s": "voraussichtlich fertig gegen %s",
+  "Radio": "Radio",
+  "Baisser le volume": "Leiser",
+  "Monter le volume": "Lauter",
+  "Volume": "Lautstärke",
+  "Chercher une station…": "Sender suchen…",
+  "Les plus écoutées": "Meistgehört",
+  "L'annuaire des radios ne répond pas. Vérifiez le Wi-Fi du robot.": "Das Senderverzeichnis antwortet nicht. Prüfen Sie das WLAN des Geräts.",
+  "Aucune station trouvée": "Kein Sender gefunden",
+  "Mettre la radio en pause": "Radio anhalten",
+  "Écouter la radio": "Radio abspielen",
+  "Choisissez une station": "Sender auswählen",
+  "La radio continue pendant que vous cuisinez.": "Das Radio läuft beim Kochen weiter.",
+  "%s ne répond pas": "%s antwortet nicht",
+  "Retirer des favoris": "Aus Favoriten entfernen",
+  "Ajouter aux favoris": "Zu Favoriten hinzufügen",
+  "Réessayer": "Erneut versuchen"
 }

@@ -215,6 +215,10 @@ distributions not tested yet.
   exist in your language are added from English, French, German, Spanish…, each one only once, with
   its language on the thumbnail, and their categories take the names of your language. The language
   of the Lidl catalogue can also be chosen (for example Spanish recipes with a Catalan interface).
+- **Internet radio**: pick a station in the *Radio* menu (Home screen or top bar): your favourites, the most
+  listened to in your country, or a search in the free [Radio Browser](https://www.radio-browser.info)
+  directory, no account. The top bar shows the station that is playing, with play / pause, on every screen.
+  The radio has its own volume and goes quieter while a timer, a weighing or an alert sounds.
 - **Sounds**: a bell rings when the weight to add is reached (sound to choose in *Settings*), and a
   loud tune plays when the recipe's last program ends. A setting you confirmed ("I checked this
   setting") is remembered for the next time you cook the recipe.
@@ -278,6 +282,7 @@ if you block them. The phones (Toque Compagnon) only use the local network: port
 | `api.github.com`, `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | Updates (*Settings › Updates*) | No update offered; install a new version from a PC |
 | `ipwho.is`, `get.geojs.io`, `ipapi.co`, `ip-api.com` (tried in turn) | Automatic time zone, from the Internet address | Choose the time zone by hand (*Settings › Language and time*): Toque then contacts none of them |
 | Android's time server (NTP), then `connectivitycheck.gstatic.com` and `ip-api.com` over plain HTTP | The clock: the robot has no clock battery and starts in 2010; until the clock is right, HTTPS addresses are refused | Point Android to a time server you allow: `adb shell settings put global ntp_server <your router>`, then restart the robot |
+| `all.api.radio-browser.info`, `de1.api.radio-browser.info`, `fi1.api.radio-browser.info` (tried in turn), then the chosen station's own address | Internet radio: the station list, then the sound | No radio |
 | Your Mealie server, if you set one | Mealie recipes | No Mealie recipes |
 | Your Tandoor server, if you set one | Tandoor recipes | No Tandoor recipes |
 
