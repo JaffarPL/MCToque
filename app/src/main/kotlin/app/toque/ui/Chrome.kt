@@ -116,18 +116,20 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         background = Ui.round(Ui.ACCENT, 13f)
         minWidth = Ui.u(26)
     }
-    /** Radio : l'icône (et le nom de la station qui joue) ouvre le choix des stations, le bouton rond la coupe ou la relance. */
-    private val radioMenu = barChip("", Icon.Kind.RADIO, Ui.TEXT).apply {
-        val vInset = Ui.u((TOUCH - ITEM) / 2)
-        background = InsetDrawable(Ui.pressable(Ui.round(Ui.SURFACE2, ITEM / 2f, Ui.STROKE, 1f), ITEM / 2f), 0, vInset, 0, vInset)
-        setPadding(Ui.u(14), 0, Ui.u(14), 0)
+    /**
+     * Radio, en une seule pastille : le nom de la station, qui ouvre le choix des
+     * stations, et le bouton rond lecture / pause au bout droit, aussi haut que la pastille. Rempli : la radio joue.
+     */
+    private val radio = Ui.horizontal(a, Gravity.CENTER_VERTICAL)
+    private val radioName = Ui.ellipsize(Ui.text(a, tr("Radio"), CHIP_TEXT, Ui.TEXT, Ui.BOLD)).apply {
+        gravity = Gravity.CENTER
+        minWidth = Ui.u(RADIO_NAME_MIN)
+        maxWidth = Ui.u(RADIO_NAME_MAX)
+        setPadding(Ui.u(20), 0, Ui.u(8), 0)
         contentDescription = tr("Radio")
-        isClickable = true
         setOnClickListener { a.openRadio() }
     }
-    private val radioName = Ui.ellipsize(Ui.chipText(radioMenu)).apply { maxWidth = Ui.u(RADIO_NAME) }
-    private val radioButton = Icon(a, Icon.Kind.PLAY, Ui.TEXT)
-    private var radioChosen = false
+    private val radioButton = Icon(a, Icon.Kind.PLAY, Ui.ACCENT_INK)
     private var radioOn = false
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
@@ -156,9 +158,18 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         backGroup.setOnClickListener { a.back() }
         leftSlot.addView(backGroup, LayoutParams(Ui.WRAP, Ui.WRAP))
         addView(leftSlot, LayoutParams(0, Ui.WRAP, 1f))
-        addView(radioMenu, LayoutParams(Ui.WRAP, Ui.u(TOUCH)).apply { rightMargin = Ui.u(6) })
-        roundButton(radioButton) { a.app.radio.toggle() }
-        addView(radioButton, LayoutParams(Ui.u(TOUCH), Ui.u(TOUCH)).apply { rightMargin = Ui.u(6) })
+        val inset = Ui.u((TOUCH - ITEM) / 2)
+        // Le bouton touche le bout de la pastille : la même marge que son propre fond à droite.
+        radio.background = InsetDrawable(Ui.round(Ui.SURFACE2, ITEM / 2f, Ui.ACCENT_INK, 1.5f), 0, inset, inset, inset)
+        radio.setPadding(0, 0, 0, 0)
+        radio.addView(radioName, LayoutParams(Ui.WRAP, Ui.u(TOUCH)))
+        radio.addView(radioButton, LayoutParams(Ui.u(TOUCH), Ui.u(TOUCH)))
+        radioButton.setOnClickListener { if (a.app.radio.station != null) a.app.radio.toggle() else a.openRadio() }
+        // Le nom peut manquer (barre pleine) : un appui long ouvre aussi le choix des stations.
+        radioButton.setOnLongClickListener { a.openRadio(); true }
+        radioButtonLook(false)
+        radioButton.contentDescription = tr("Choisissez une station")
+        addView(radio, LayoutParams(Ui.WRAP, Ui.u(TOUCH)).apply { rightMargin = Ui.u(6) })
         roundButton(timerButton) { TimerPanel.open(a) }
         timerButton.contentDescription = tr("Minuteur")
         addView(timerButton, LayoutParams(Ui.u(TOUCH), Ui.u(TOUCH)).apply { rightMargin = Ui.u(6) })
@@ -256,20 +267,36 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
     }
 
     fun showRadio(r: Radio) {
-        radioChosen = r.station != null
-        radioOn = r.state != Radio.State.STOPPED
-        Ui.setText(radioName, r.station?.name.orEmpty())
-        val playing = r.state == Radio.State.PLAYING
-        radioName.setTextColor(if (playing) Ui.ACCENT_INK else Ui.TEXT2)
-        (radioMenu.getChildAt(0) as Icon).color = if (playing) Ui.ACCENT_INK else Ui.TEXT
-        radioButton.set(if (radioOn) Icon.Kind.PAUSE else Icon.Kind.PLAY)
-        radioButton.contentDescription = if (radioOn) tr("Mettre la radio en pause") else tr("Écouter la radio")
-        requestLayout()
+        val on = r.state != Radio.State.STOPPED
+        if (on != radioOn) {
+            radioOn = on
+            requestLayout()
+        }
+        val name = r.station?.name ?: tr("Radio")
+        Ui.setText(radioName, name)
+        // Connexion en cours : le nom reste gris jusqu'au son.
+        radioName.setTextColor(if (r.state == Radio.State.CONNECTING) Ui.TEXT2 else Ui.TEXT)
+        radioButtonLook(on)
+        radioButton.contentDescription = when {
+            r.station == null -> tr("Choisissez une station")
+            on -> tr("Mettre la radio en pause")
+            else -> tr("Écouter la radio")
+        }
+    }
+
+    private fun radioButtonLook(on: Boolean) {
+        val r = ITEM / 2f
+        radioButton.background = InsetDrawable(Ui.pressable(Ui.round(if (on) Ui.ACCENT else Ui.SURFACE2, r, Ui.ACCENT_INK, 1.5f), r),
+            Ui.u((TOUCH - ITEM) / 2))
+        val pad = Ui.u(18)
+        radioButton.setPadding(pad, pad, pad, pad)
+        radioButton.set(if (on) Icon.Kind.PAUSE else Icon.Kind.PLAY)
+        radioButton.color = if (on) Ui.ON_ACCENT else Ui.ACCENT_INK
     }
 
     /**
-     * La radio prend la place qui reste : les alertes, l'heure et le titre passent d'abord. Faute de place, elle perd
-     * le nom de la station, puis son menu, puis son bouton, sans jamais pousser Retour ou Accueil hors de l'écran.
+     * La radio prend la place qui reste : les alertes, l'heure et le début du titre passent d'abord. Faute de place,
+     * il n'en reste que le bouton rond, puis rien, sans jamais pousser Retour ou Accueil hors de l'écran.
      */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (View.MeasureSpec.getMode(widthMeasureSpec) != View.MeasureSpec.UNSPECIFIED)
@@ -279,24 +306,23 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
 
     private fun fitRadio(avail: Int) {
         val free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        var room = avail
+        var room = avail - Ui.u(6)
         for (i in 0 until childCount) {
             val v = getChildAt(i)
-            if (v === leftSlot || v === radioMenu || v === radioButton || v.visibility == View.GONE) continue
+            if (v === leftSlot || v === radio || v.visibility == View.GONE) continue
             val lp = v.layoutParams as LayoutParams
             room -= lp.leftMargin + lp.rightMargin + if (lp.width >= 0) lp.width else { v.measure(free, free); v.measuredWidth }
         }
         backGroup.measure(free, free)
-        val title = backGroup.measuredWidth
-        val round = Ui.u(TOUCH + 6)
-        val button = radioChosen && !keyboardOpen && room >= round + Ui.u(TOUCH)
-        if (button) room -= round
-        val menu = !keyboardOpen && room >= round + minOf(title, Ui.u(160))
-        val name = menu && radioOn && room >= round + Ui.u(RADIO_NAME) + minOf(title, Ui.u(300))
-        show(radioButton, button)
-        show(radioMenu, menu)
-        show(radioName, name)
-        (radioMenu.getChildAt(0).layoutParams as LayoutParams).rightMargin = Ui.u(if (name) 6 else 0)
+        radioName.measure(free, free)
+        val button = Ui.u(TOUCH)
+        val title = minOf(backGroup.measuredWidth, Ui.u(RADIO_TITLE))
+        // Tant qu'elle joue, de quoi la couper passe avant le titre.
+        show(radio, !keyboardOpen && room >= button + if (radioOn) Ui.u(TOUCH) else title)
+        val named = room >= button + radioName.measuredWidth + title
+        show(radioName, named)
+        // Sans le nom, seul le rond se voit.
+        radio.background.alpha = if (named) 255 else 0
     }
 
     private fun show(v: View, on: Boolean) {
@@ -404,8 +430,11 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         /** Hauteur de la barre, espace du haut compris. */
         const val HEIGHT = TOUCH + TOP_GAP
         private const val CHIP_TEXT = 18f
-        /** Largeur la plus grande du nom de la station. */
-        private const val RADIO_NAME = 130
+        /** Largeur du nom de la station, marges comprises : un nom court ne change pas la taille de la pastille. */
+        private const val RADIO_NAME_MIN = 120
+        private const val RADIO_NAME_MAX = 180
+        /** Place gardée au titre (flèche comprise) avant de montrer le nom de la station. */
+        private const val RADIO_TITLE = 300
     }
 }
 

@@ -25,7 +25,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -132,7 +131,7 @@ class RadioTest {
         assertTrue(activity.current is HomeScreen)
         assertTrue("pas de lecture sans station choisie", described("Écouter la radio").isEmpty())
         shot("60-accueil-radio")
-        tap(described("Radio").single())
+        tap(described("Radio").single { it is TextView })
         assertTrue(activity.current is RadioScreen)
         waitFor("liste des stations") { text("RMF FM") != null }
         assertTrue(asked.first().contains("/json/stations/search?countrycode="))
@@ -158,7 +157,8 @@ class RadioTest {
         tap(described("Mettre la radio en pause").single())
         assertTrue(players.single().released)
         assertEquals(Radio.State.STOPPED, radio.state)
-        assertNull(text("RMF FM"))
+        assertNotNull("en pause, le nom reste", text("RMF FM"))
+        shot("63b-accueil-radio-pause")
         tap(described("Écouter la radio").single())
         assertEquals(2, players.size)
         // Gardés pour le prochain démarrage.
@@ -219,6 +219,8 @@ class RadioTest {
         shot("66-radio-pl")
         activity.home()
         shot("67-accueil-radio-pl")
+        tap(described("Wstrzymaj radio").single())
+        shot("68-accueil-radio-pause-pl")
     }
 
     @Test fun noDirectory() {
@@ -239,11 +241,13 @@ class RadioTest {
         players[0].events.playing()
         idle()
         val quiet = Snapshot(link = LinkState.READY, hasSample = true, actualTempC = 22)
-        val states = listOf("calme" to quiet, "couvercle" to quiet.copy(lidOpen = true, actualTempC = 100),
+        val states = listOf("robot" to quiet, "calme" to quiet, "couvercle" to quiet.copy(lidOpen = true, actualTempC = 100),
             "liaison" to quiet.copy(link = LinkState.LOST, lidOpen = true, actualTempC = 100))
         for (lang in listOf("fr", "pl", "de")) {
             I18n.select(lang)
             for ((name, s) in states) {
+                // « robot » : la vraie machine, dont la pastille de liaison n'a que son icône quand tout va bien.
+                app.prefs.mode = if (name == "robot") Prefs.Mode.HARDWARE else Prefs.Mode.DEMO
                 val bar = TopBar(activity)
                 bar.setTitle("Velouté de potimarron aux châtaignes", canGoBack = true)
                 bar.showRadio(radio)
@@ -256,6 +260,8 @@ class RadioTest {
                 canvas.drawColor(Ui.BG)
                 bar.draw(canvas)
                 File(outDir, "65-barre-radio-$lang-$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                if (name == "robot") assertTrue("$lang : nom de la station absent",
+                    views(bar).any { it is TextView && it.text.startsWith("Polskie Radio") })
                 val home = bar.getChildAt(bar.childCount - 1)
                 assertTrue("$lang $name : Accueil finit à ${home.right}", home.right <= 1024 - bar.paddingRight && home.width == TopBar.TOUCH)
                 assertTrue("$lang $name : Retour n'a plus sa place", bar.getChildAt(0).width >= TopBar.TOUCH)
