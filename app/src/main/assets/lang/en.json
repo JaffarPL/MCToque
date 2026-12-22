@@ -1,5 +1,13 @@
 {
   "_name": "English",
+  "Recettes\ndu web": "Web\nrecipes",
+  "Recettes du web": "Web recipes",
+  "Choisissez un site : ses recettes se lisent ici, sans réglage du robot.": "Choose a site: its recipes are shown here to read, without robot settings.",
+  "Réessayer": "Try again",
+  "Page indisponible. Vérifiez le Wi-Fi du robot.": "Page unavailable. Check the robot's Wi-Fi.",
+  "Ce lien mène à un autre site : il ne s'ouvre pas ici.": "This link leads to another site: it does not open here.",
+  "Le navigateur d'Android ne répond pas sur ce robot.": "Android's browser is not responding on this robot.",
+  "La page s'est arrêtée.": "The page stopped.",
   "%d favoris": "%d favourites",
   "%d fois": "%d times",
   "%d pers.": "Serves %d",

@@ -1,5 +1,13 @@
 {
   "_name": "Polski",
+  "Recettes\ndu web": "Przepisy\nz sieci",
+  "Recettes du web": "Przepisy z sieci",
+  "Choisissez un site : ses recettes se lisent ici, sans réglage du robot.": "Wybierz stronę: jej przepisy można tu czytać, bez ustawień robota.",
+  "Réessayer": "Spróbuj ponownie",
+  "Page indisponible. Vérifiez le Wi-Fi du robot.": "Strona niedostępna. Sprawdź Wi-Fi robota.",
+  "Ce lien mène à un autre site : il ne s'ouvre pas ici.": "Ten link prowadzi do innej strony: nie otwiera się tutaj.",
+  "Le navigateur d'Android ne répond pas sur ce robot.": "Przeglądarka Androida nie działa na tym robocie.",
+  "La page s'est arrêtée.": "Strona przestała działać.",
   "%d favoris": "Ulubione: %d",
   "%d fois": "%d razy",
   "%d pers.": "%d os.",

@@ -1,5 +1,13 @@
 {
   "_name": "Italiano",
+  "Recettes\ndu web": "Ricette\ndal web",
+  "Recettes du web": "Ricette dal web",
+  "Choisissez un site : ses recettes se lisent ici, sans réglage du robot.": "Scelga un sito: le sue ricette si leggono qui, senza impostazioni del robot.",
+  "Réessayer": "Riprova",
+  "Page indisponible. Vérifiez le Wi-Fi du robot.": "Pagina non disponibile. Controlli il Wi-Fi del robot.",
+  "Ce lien mène à un autre site : il ne s'ouvre pas ici.": "Questo link porta a un altro sito: non si apre qui.",
+  "Le navigateur d'Android ne répond pas sur ce robot.": "Il browser di Android non risponde su questo robot.",
+  "La page s'est arrêtée.": "La pagina si è interrotta.",
   "%d favoris": "%d preferiti",
   "%d fois": "%d volte",
   "%d pers.": "%d pers.",

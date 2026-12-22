@@ -50,6 +50,8 @@ abstract class Screen(val a: MainActivity) {
     open fun onKnobDoubleClick(): Boolean = false
     /** false : l'écran demande d'abord confirmation (modifications non enregistrées) et appelle [proceed] si on confirme. */
     open fun canLeave(proceed: () -> Unit): Boolean = true
+    /** Retour à l'intérieur de l'écran (page précédente d'un site) ; false : l'écran se ferme. */
+    open fun onBack(): Boolean = false
     /** Empêche la mise en veille tant que cet écran est affiché (balance). */
     open val keepAwake: Boolean get() = false
     /** Une recette guidée affichée attend un geste de la personne : l'anneau de la molette passe au vert. */

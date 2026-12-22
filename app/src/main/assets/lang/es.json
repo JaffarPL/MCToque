@@ -1,5 +1,13 @@
 {
   "_name": "Español",
+  "Recettes\ndu web": "Recetas\nde la web",
+  "Recettes du web": "Recetas de la web",
+  "Choisissez un site : ses recettes se lisent ici, sans réglage du robot.": "Elija un sitio: sus recetas se leen aquí, sin ajustes del robot.",
+  "Réessayer": "Reintentar",
+  "Page indisponible. Vérifiez le Wi-Fi du robot.": "Página no disponible. Compruebe el Wi-Fi del robot.",
+  "Ce lien mène à un autre site : il ne s'ouvre pas ici.": "Este enlace lleva a otro sitio: no se abre aquí.",
+  "Le navigateur d'Android ne répond pas sur ce robot.": "El navegador de Android no responde en este robot.",
+  "La page s'est arrêtée.": "La página se ha detenido.",
   "%d favoris": "%d favoritos",
   "%d fois": "%d veces",
   "%d pers.": "%d pers.",

@@ -1,5 +1,13 @@
 {
   "_name": "Deutsch",
+  "Recettes\ndu web": "Rezepte\naus dem Web",
+  "Recettes du web": "Rezepte aus dem Web",
+  "Choisissez un site : ses recettes se lisent ici, sans réglage du robot.": "Wählen Sie eine Website: Ihre Rezepte sind hier zu lesen, ohne Robotereinstellungen.",
+  "Réessayer": "Erneut versuchen",
+  "Page indisponible. Vérifiez le Wi-Fi du robot.": "Seite nicht verfügbar. Prüfen Sie das WLAN des Roboters.",
+  "Ce lien mène à un autre site : il ne s'ouvre pas ici.": "Dieser Link führt zu einer anderen Website: Er wird hier nicht geöffnet.",
+  "Le navigateur d'Android ne répond pas sur ce robot.": "Der Android-Browser reagiert auf diesem Roboter nicht.",
+  "La page s'est arrêtée.": "Die Seite wurde beendet.",
   "%d favoris": "%d Favoriten",
   "%d fois": "%d-mal",
   "%d pers.": "Für %d Pers.",

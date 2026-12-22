@@ -1,5 +1,13 @@
 {
   "_name": "Українська",
+  "Recettes\ndu web": "Рецепти\nз мережі",
+  "Recettes du web": "Рецепти з мережі",
+  "Choisissez un site : ses recettes se lisent ici, sans réglage du robot.": "Виберіть сайт: його рецепти можна читати тут, без налаштувань робота.",
+  "Réessayer": "Спробувати ще раз",
+  "Page indisponible. Vérifiez le Wi-Fi du robot.": "Сторінка недоступна. Перевірте Wi-Fi робота.",
+  "Ce lien mène à un autre site : il ne s'ouvre pas ici.": "Це посилання веде на інший сайт: тут воно не відкривається.",
+  "Le navigateur d'Android ne répond pas sur ce robot.": "Браузер Android не відповідає на цьому роботі.",
+  "La page s'est arrêtée.": "Сторінка зупинилася.",
   "%d favoris": "%d\nв обраному",
   "%d fois": "%d разів",
   "%d pers.": "%d порцій",

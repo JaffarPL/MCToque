@@ -132,7 +132,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         knobTargets += receivedCard to 24f
         knobTargets += resumeCard to 24f
         left.addView(resumeCard, Ui.lp(Ui.MATCH, Ui.WRAP, t = 16))
-        root.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 0.42f).apply { rightMargin = Ui.u(28) })
+        root.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 0.39f).apply { rightMargin = Ui.u(28) })
 
         val grid = Ui.vertical(c)
         val row1 = Ui.horizontal(c)
@@ -147,7 +147,8 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         row1.addView(t1, tileLp(true))
         row1.addView(tile(Icon.Kind.POT, tr("Cuisson\nmanuelle"), hasSub = false) { a.push(ManualScreen(a)) }.first, tileLp(true))
         row1.addView(tile(Icon.Kind.KNEAD, tr("Programmes"), if (RobotProfiles.active.capabilities.has(Feature.YOGURT))
-            tr("Pétrir, vapeur, yaourt, nettoyage") else tr("Pétrir, vapeur, rissoler, nettoyage")) { a.push(ProgramsScreen(a)) }.first, tileLp(false))
+            tr("Pétrir, vapeur, yaourt, nettoyage") else tr("Pétrir, vapeur, rissoler, nettoyage")) { a.push(ProgramsScreen(a)) }.first, tileLp(true))
+        row1.addView(tile(Icon.Kind.GLOBE, tr("Recettes\ndu web"), hasSub = false) { a.push(WebRecipesScreen(a)) }.first, tileLp(false))
         row2.addView(tile(Icon.Kind.SCALE, tr("Balance"), tr("Peser au gramme")) { a.push(ScaleScreen(a)) }.first, tileLp(true))
         val (t5, s5) = tile(Icon.Kind.STAR, tr("Favoris")) { a.push(RecipesScreen(a, favorites = true)) }
         favSub = s5
@@ -159,7 +160,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         row2.addView(t6, tileLp(false))
         grid.addView(row1, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { bottomMargin = Ui.u(16) })
         grid.addView(row2, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
-        root.addView(grid, LinearLayout.LayoutParams(0, Ui.MATCH, 0.58f))
+        root.addView(grid, LinearLayout.LayoutParams(0, Ui.MATCH, 0.61f))
         // Un toucher de l'écran efface le cadre de la molette.
         val watch = TouchWatch(c) { knob.hide() }
         watch.addView(root, Ui.flp())
@@ -236,14 +237,15 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         }
     }
 
-    private fun tileLp(gap: Boolean) = LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { if (gap) rightMargin = Ui.u(16) }
+    private fun tileLp(gap: Boolean) = LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { if (gap) rightMargin = Ui.u(12) }
 
     private fun tile(icon: Icon.Kind, title: String, sub: String = "", hasSub: Boolean = true, onClick: () -> Unit): Pair<LinearLayout, TextView> {
         // Tuile centrée : grande pastille d'icône, titre et sous-titre dessous. La pastille est à la
         // même hauteur dans toutes les tuiles, quel que soit le texte (une ou deux lignes, avec ou
         // sans sous-titre) : espace fixe au-dessus, texte accroché sous la pastille.
         val t = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
-        t.setPadding(Ui.u(14), Ui.u(14), Ui.u(14), Ui.u(14))
+        // Quatre tuiles par rangée : marges et textes serrés, pour que « Programmes » tienne sur une ligne.
+        t.setPadding(Ui.u(6), Ui.u(14), Ui.u(6), Ui.u(14))
         t.background = Ui.pressable(if (Ui.theme.raisedControls) Ui.reliefSurface(26f)
             else Ui.round(Ui.SURFACE, 26f, Ui.STROKE, 1f), 26f)
         if (Ui.theme.raisedControls) t.elevation = Ui.uf(Ui.theme.cardElevation)
@@ -257,8 +259,8 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             Ui.flp(Ui.u(iconSize), Ui.u(iconSize), Gravity.CENTER))
         t.addView(badge, LinearLayout.LayoutParams(Ui.u(92), Ui.u(92)))
         val text = Ui.vertical(c, Gravity.CENTER_HORIZONTAL or Gravity.TOP)
-        text.addView(Ui.text(c, title, 22f, Ui.TEXT, Ui.MEDIUM).apply { gravity = Gravity.CENTER }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 12))
-        val s = Ui.ellipsize(Ui.text(c, sub, 15f, Ui.TEXT2).apply { gravity = Gravity.CENTER }, 2)
+        text.addView(Ui.text(c, title, 19f, Ui.TEXT, Ui.MEDIUM).apply { gravity = Gravity.CENTER }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 12))
+        val s = Ui.ellipsize(Ui.text(c, sub, 14f, Ui.TEXT2).apply { gravity = Gravity.CENTER }, 2)
         if (hasSub) text.addView(s, Ui.lp(Ui.WRAP, Ui.WRAP, t = 4))
         // Deux tiers de la place libre au texte : deux lignes de sous-titre y tiennent en entier.
         t.addView(text, LinearLayout.LayoutParams(Ui.MATCH, 0, 2f))

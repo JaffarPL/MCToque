@@ -1,5 +1,13 @@
 {
   "_name": "Català",
+  "Recettes\ndu web": "Receptes\ndel web",
+  "Recettes du web": "Receptes del web",
+  "Choisissez un site : ses recettes se lisent ici, sans réglage du robot.": "Trieu un lloc: les seves receptes es llegeixen aquí, sense ajustos del robot.",
+  "Réessayer": "Torna-ho a provar",
+  "Page indisponible. Vérifiez le Wi-Fi du robot.": "Pàgina no disponible. Comproveu el Wi-Fi del robot.",
+  "Ce lien mène à un autre site : il ne s'ouvre pas ici.": "Aquest enllaç porta a un altre lloc: no s'obre aquí.",
+  "Le navigateur d'Android ne répond pas sur ce robot.": "El navegador d'Android no respon en aquest robot.",
+  "La page s'est arrêtée.": "La pàgina s'ha aturat.",
   "%d favoris": "%d preferits",
   "%d fois": "%d vegades",
   "%d pers.": "%d pers.",

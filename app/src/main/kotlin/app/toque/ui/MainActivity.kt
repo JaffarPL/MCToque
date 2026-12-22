@@ -18,6 +18,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
+import android.webkit.WebView
 import android.widget.AdapterView
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -468,7 +469,7 @@ class MainActivity : Activity() {
         // Appelé à chaque mise en page de l'écran (plusieurs fois par seconde pendant une cuisson) : sans champ de
         // saisie ni clavier ouvert, rien à mesurer, et la zone visible n'est pas demandée au système (un appel
         // à WindowManager à chaque fois).
-        if (keyboardHeight == 0 && window.currentFocus !is EditText) return
+        if (keyboardHeight == 0 && window.currentFocus.let { it !is EditText && it !is WebView }) return
         val decorH = window.decorView.height
         if (decorH <= 0 || root.height <= 0) return
         val visible = visibleBottom()
@@ -595,6 +596,7 @@ class MainActivity : Activity() {
     fun back() {
         if (stack.size <= 1) return
         val top = stack.last()
+        if (top.onBack()) return
         if (!top.canLeave { back() }) return
         hideKeyboard()
         top.onHide()
@@ -1029,7 +1031,8 @@ class MainActivity : Activity() {
         if (now is EditText && now !== field) return
         var v: View? = viewAt(window.decorView, tapX, tapY)
         while (v != null) {
-            if (v is EditText) return
+            // Une page web gère ses propres champs.
+            if (v is EditText || v is WebView) return
             // Le voile d'une fenêtre ouverte : rien à y presser, même s'il écoute les appuis pour se fermer.
             if (v === overlay) break
             if (v.hasOnClickListeners() || v.parent is AdapterView<*>) return

@@ -1,5 +1,13 @@
 {
   "_name": "Português (Portugal)",
+  "Recettes\ndu web": "Receitas\nda web",
+  "Recettes du web": "Receitas da web",
+  "Choisissez un site : ses recettes se lisent ici, sans réglage du robot.": "Escolha um site: as suas receitas leem-se aqui, sem definições do robô.",
+  "Réessayer": "Tentar novamente",
+  "Page indisponible. Vérifiez le Wi-Fi du robot.": "Página indisponível. Verifique o Wi-Fi do robô.",
+  "Ce lien mène à un autre site : il ne s'ouvre pas ici.": "Esta ligação leva a outro site: não abre aqui.",
+  "Le navigateur d'Android ne répond pas sur ce robot.": "O navegador do Android não responde neste robô.",
+  "La page s'est arrêtée.": "A página parou.",
   "%d favoris": "%d favoritos",
   "%d fois": "%d vezes",
   "%d pers.": "%d pess.",
