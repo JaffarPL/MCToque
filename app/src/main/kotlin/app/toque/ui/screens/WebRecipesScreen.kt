@@ -1,5 +1,6 @@
 package app.toque.ui.screens
 
+import android.content.Context
 import android.graphics.Outline
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -18,17 +19,20 @@ import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.web.RecipeSite
 import app.toque.core.web.RecipeSites
 import app.toque.core.web.SiteChangedException
 import app.toque.core.web.WebHit
 import app.toque.core.web.WebHits
+import app.toque.core.web.WebRating
 import app.toque.recipes.WebRecipes
 import app.toque.ui.Icon
 import app.toque.ui.KnobFocus
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
+import app.toque.ui.Stars
 import app.toque.ui.TouchWatch
 import app.toque.ui.Ui
 
@@ -320,12 +324,15 @@ class WebRecipesScreen(a: MainActivity) : Screen(a) {
         private val initials = Ui.text(c, "", 44f, if (Ui.light) 0x551A2332 else 0x55FFFFFF, Ui.THIN)
         private val name = Ui.ellipsize(Ui.text(c, "", 18f, Ui.TEXT, Ui.MEDIUM), 2)
         private val site = Ui.ellipsize(Ui.text(c, "", 15f, Ui.TEXT2))
+        private val stars = Stars(c, Ui.u(15))
+        private val score = Ui.text(c, "", 15f, Ui.TEXT2)
+        private val rating = Ui.horizontal(c)
         private val back = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0, 0))
 
         init {
             root.tag = this
             root.background = Ui.round(Ui.SURFACE, 22f)
-            root.layoutParams = AbsListView.LayoutParams(AbsListView.LayoutParams.MATCH_PARENT, Ui.u(232))
+            root.layoutParams = AbsListView.LayoutParams(AbsListView.LayoutParams.MATCH_PARENT, Ui.u(256))
             val box = FrameLayout(c)
             box.background = back
             box.clipToOutline = true
@@ -338,11 +345,19 @@ class WebRecipesScreen(a: MainActivity) : Screen(a) {
             root.addView(box, LinearLayout.LayoutParams(Ui.MATCH, Ui.u(128)))
             root.addView(name, Ui.lp(l = 14, t = 10, r = 12))
             root.addView(site, Ui.lp(l = 14, t = 4, r = 12))
+            rating.addView(stars, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
+            rating.addView(score)
+            root.addView(rating, Ui.lp(l = 14, t = 4, r = 12))
         }
 
         fun bind(h: WebHit) {
             name.text = h.title
             site.text = h.site.name
+            rating.visibility = if (h.rating == null) View.GONE else View.VISIBLE
+            h.rating?.let {
+                stars.value = it.value
+                score.text = if (it.votes > 0) "${number(it)} (${it.votes})" else number(it)
+            }
             initials.text = Ui.initials(h.title)
             back.colors = Ui.placeholderColors(h.title)
             WebRecipes.image(image, h.image, Ui.u(260))
@@ -353,6 +368,14 @@ class WebRecipesScreen(a: MainActivity) : Screen(a) {
         private const val COLUMNS = 4
         /** Les deux sites sont en polonais : ces mots partent tels quels dans leur recherche. */
         private val IDEAS = listOf("zupa", "pierogi", "kurczak", "makaron", "naleśniki", "sernik", "chleb")
+
+        private fun number(r: WebRating): String = String.format(I18n.locale, "%.1f", r.value)
+
+        /** Étoiles et note, pour la page d'une recette. */
+        fun rating(c: Context, r: WebRating): View = Ui.horizontal(c).apply {
+            addView(Stars(c, Ui.u(22)).apply { value = r.value }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
+            addView(Ui.text(c, if (r.votes > 0) tr("%s/5 · %d notes", number(r), r.votes) else "${number(r)}/5", 17f, Ui.TEXT))
+        }
 
         /** Pourquoi un site n'a rien rendu, en une phrase. */
         fun reason(s: RecipeSite, e: Throwable): String =

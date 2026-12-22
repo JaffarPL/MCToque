@@ -4,8 +4,20 @@ import java.net.MalformedURLException
 import java.net.URL
 import java.net.URLEncoder
 
+/** Note moyenne sur 5 donnée par les visiteurs du site ; [votes] : leur nombre, 0 si le site ne le dit pas. */
+data class WebRating(val value: Double, val votes: Int) {
+    companion object {
+        /** Null sans note : aucune voix, ou un texte qui n'en est pas une. */
+        fun of(value: String?, votes: String?): WebRating? {
+            val v = value?.trim()?.toDoubleOrNull()?.takeIf { it > 0 && it <= 5 } ?: return null
+            return WebRating(v, votes.orEmpty().filter { it.isDigit() }.toIntOrNull() ?: 0)
+        }
+    }
+}
+
 /** Une recette trouvée par la recherche d'un site. */
-data class WebHit(val site: RecipeSite, val url: String, val title: String, val subtitle: String, val image: String)
+data class WebHit(val site: RecipeSite, val url: String, val title: String, val subtitle: String, val image: String,
+    val rating: WebRating? = null)
 
 /** Une page de résultats ; [more] : le site en a une autre après. */
 class WebHits(val hits: List<WebHit>, val more: Boolean)
@@ -19,6 +31,7 @@ data class WebRecipe(
     /** « 6 porcji », « Czas przygotowania: 40 minut »… avec les mots du site. */
     val facts: List<String>,
     val ingredients: List<WebSection>, val steps: List<WebSection>,
+    val rating: WebRating? = null,
 )
 
 /** La page ne ressemble plus à ce que Toque sait lire : le site a changé. */
@@ -30,12 +43,16 @@ abstract class RecipeSite(val name: String, val domain: String, val home: String
     abstract fun searchUrl(query: String, page: Int): String
     protected abstract fun hits(root: HtmlNode, page: Int): WebHits?
     protected abstract fun recipe(root: HtmlNode, url: String): WebRecipe?
+    /** Note de la recette affichée par la page [html], ou null. */
+    protected abstract fun rating(root: HtmlNode, html: String): WebRating?
 
     fun readSearch(html: String, page: Int): WebHits = hits(HtmlNode.parse(html), page) ?: throw SiteChangedException(this)
 
-    fun readRecipe(html: String, url: String): WebRecipe =
-        recipe(HtmlNode.parse(html), url)?.takeIf { it.title.isNotEmpty() && it.ingredients.isNotEmpty() && it.steps.isNotEmpty() }
-            ?: throw SiteChangedException(this)
+    fun readRecipe(html: String, url: String): WebRecipe {
+        val root = HtmlNode.parse(html)
+        return recipe(root, url)?.takeIf { it.title.isNotEmpty() && it.ingredients.isNotEmpty() && it.steps.isNotEmpty() }
+            ?.copy(rating = rating(root, html)) ?: throw SiteChangedException(this)
+    }
 
     /** [url] est une page web de ce site (son domaine ou un sous-domaine). */
     fun owns(url: String): Boolean {
@@ -68,11 +85,18 @@ object KwestiaSmaku : RecipeSite("Kwestia smaku", "kwestiasmaku.com", "https://w
             val link = card.byClass("field-name-title")?.first { it.tag == "a" } ?: return@mapNotNull null
             WebHit(this, page(link.attr("href")) ?: return@mapNotNull null, link.text(),
                 card.byClass("field-name-field-podtytul")?.text().orEmpty(),
-                picture(card.first { it.tag == "img" }?.attr("src").orEmpty()))
+                picture(card.first { it.tag == "img" }?.attr("src").orEmpty()), stars(card))
         }
         if (hits.isEmpty() && cards.isNotEmpty()) return null
         return WebHits(hits, root.first { it.tag == "li" && it.hasClass("next") }?.first { it.tag == "a" } != null)
     }
+
+    override fun rating(root: HtmlNode, html: String): WebRating? = stars(root)
+
+    /** Première note de [n] ; le nombre de voix n'a pas la même classe dans la liste et sur la recette. */
+    private fun stars(n: HtmlNode): WebRating? = WebRating.of(
+        n.first { it.attr("data-average-stars").isNotEmpty() }?.attr("data-average-stars"),
+        n.first { it.hasClass("fivestar_votes_count") || it.hasClass("total-votes") }?.text())
 
     override fun recipe(root: HtmlNode, url: String): WebRecipe {
         val steps = ArrayList(sections(root.byClass("field-name-field-przygotowanie")))
@@ -128,11 +152,18 @@ object AniaGotuje : RecipeSite("Ania gotuje", "aniagotuje.pl", "https://aniagotu
         val hits = cards.mapNotNull { card ->
             val h = card.first { it.tag == "h2" } ?: return@mapNotNull null
             val link = generateSequence(h) { it.parent }.firstOrNull { it.tag == "a" } ?: h.first { it.tag == "a" } ?: return@mapNotNull null
-            WebHit(this, page(link.attr("href")) ?: return@mapNotNull null, h.text(), "", picture(card.first { it.tag == "img" }, 360))
+            WebHit(this, page(link.attr("href")) ?: return@mapNotNull null, h.text(), "", picture(card.first { it.tag == "img" }, 360),
+                WebRating.of(card.first { it.tag == "a" && it.attr("href").endsWith("#vote") }?.text(), null))
         }
         if (hits.isEmpty() && (cards.isNotEmpty() || "Brak wyników" !in root.text())) return null
         return WebHits(hits, root.first { it.tag == "a" && "/szukaj/strona/${page + 1}?" in it.attr("href") } != null)
     }
+
+    /** La note n'est pas dans le texte de la page, seulement dans les données de son script. */
+    override fun rating(root: HtmlNode, html: String): WebRating? =
+        SCORE.find(html)?.let { WebRating.of(it.groupValues[2], it.groupValues[1]) }
+
+    private val SCORE = Regex("""\bvotes:(\d+),score:([\d.]+)""")
 
     override fun recipe(root: HtmlNode, url: String): WebRecipe {
         val ingredients = root.all { it.hasClass("post-ingredients-group") }.map { g ->

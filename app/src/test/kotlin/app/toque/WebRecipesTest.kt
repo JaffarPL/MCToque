@@ -198,6 +198,94 @@ class WebRecipesTest {
         assertEquals("Zupa K1", activity.current!!.title)
     }
 
+    /** Fait glisser le doigt de [from] à [to], comme sur l'écran : l'évènement part de la fenêtre. */
+    private fun drag(x: Float, from: Float, to: Float) {
+        val t0 = android.os.SystemClock.uptimeMillis()
+        fun send(action: Int, y: Float, at: Long) =
+            android.view.MotionEvent.obtain(t0, t0 + at, action, x, y, 0).let { activity.dispatchTouchEvent(it); it.recycle() }
+        send(android.view.MotionEvent.ACTION_DOWN, from, 0)
+        for (i in 1..10) send(android.view.MotionEvent.ACTION_MOVE, from + (to - from) * i / 10, i * 16L)
+        send(android.view.MotionEvent.ACTION_UP, to, 176)
+        settle()
+    }
+
+    /** Laisse finir un défilement animé : il n'avance que quand la page est dessinée, ce que l'essai fait image par image. */
+    private fun settle() {
+        val canvas = Canvas(Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888))
+        repeat(30) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(32))
+            decor.draw(canvas)
+        }
+        idle()
+    }
+
+    /** Un cran ou l'appui de la molette, comme touche reçue par l'activité. */
+    private fun key(code: Int) {
+        activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
+        activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
+        settle()
+    }
+
+    private fun <T : View> find(type: Class<T>, v: View = decor, out: MutableList<T> = ArrayList()): List<T> {
+        if (type.isInstance(v) && shown(v)) out += type.cast(v)!!
+        if (v is ViewGroup) for (i in 0 until v.childCount) find(type, v.getChildAt(i), out)
+        return out
+    }
+
+    @Test fun fingerAndKnobScrollTheResultsAndTheRecipe() {
+        fakeSites()
+        val ingredients = (1..60).joinToString("") { "<li><span itemprop='recipeIngredient'>składnik $it</span></li>" }
+        WebRecipes.fetchPage = { url ->
+            asked += url
+            when {
+                "kwestiasmaku" in url -> throw java.io.IOException("hors ligne")
+                "/szukaj" in url -> {
+                    val page = Regex("strona/(\\d+)").find(url)?.groupValues?.get(1)?.toInt() ?: 1
+                    (1..12).joinToString("") { "<article><a href='/przepis/p$page-$it'><h2>Zupa $page-$it</h2></a><a href='/przepis/p$page-$it#vote'>4.8</a></article>" } +
+                        if (page < 3) "<a href='/szukaj/strona/${page + 1}?s=zupa'>dalej</a>" else ""
+                }
+                else -> "<h1>Zupa</h1><section class='post-ingredients-group'><ul>$ingredients</ul></section><div itemprop='recipeInstructions'>" +
+                    "<div class='step-text'>" + "<p>Zagotuj wodę i mieszaj.</p>".repeat(60) + "</div></div><script>x={votes:12,score:4.5}</script>"
+            }
+        }
+        openSearch()
+        click("zupa")
+        waitFor("résultats") { seen("Zupa 1-1").isNotEmpty() }
+        pass(500)
+        val grid = find(android.widget.GridView::class.java).single()
+        assertEquals(0, grid.firstVisiblePosition)
+        assertTrue("note dans la liste", seen("4,8").isNotEmpty())
+        repeat(3) { drag(500f, 520f, 220f) }
+        assertTrue("le doigt fait défiler les résultats", grid.firstVisiblePosition > 0)
+        // Robolectric garde l'écouteur de défilement de la grille sans l'appeler : l'essai le fait à sa place.
+        shadowOf(grid).onScrollListener.onScroll(grid, grid.firstVisiblePosition, grid.childCount, grid.adapter.count)
+        waitFor("page suivante") { grid.adapter.count == 24 }
+        val before = grid.firstVisiblePosition
+        repeat(14) { key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertTrue("la molette fait défiler les résultats", grid.firstVisiblePosition > before)
+
+        key(android.view.KeyEvent.KEYCODE_ENTER)
+        waitFor("recette") { seen("składnik 1").isNotEmpty() }
+        pass(500)
+        assertEquals("note au-dessus des ingrédients", 1, seen("4,5/5 · 12 notes").size)
+        val (left, right) = find(android.widget.ScrollView::class.java)
+        drag(200f, 500f, 200f)
+        assertTrue("doigt, ingrédients", left.scrollY > 0)
+        assertEquals(0, right.scrollY)
+        drag(700f, 500f, 200f)
+        assertTrue("doigt, préparation", right.scrollY > 0)
+        val l = left.scrollY
+        val r = right.scrollY
+        key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue("molette, préparation", right.scrollY > r)
+        assertEquals(l, left.scrollY)
+        key(android.view.KeyEvent.KEYCODE_ENTER)
+        key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue("molette, ingrédients", left.scrollY > l)
+        repeat(15) { drag(200f, 500f, 120f) }
+        assertTrue("jusqu'au dernier ingrédient", left.scrollY + left.height >= left.getChildAt(0).height)
+    }
+
     /** Vraies pages déjà enregistrées, pour les captures : -Dtoque.webPages=<dossier>. Sinon ignoré. */
     @Test fun screenshotsWithSavedPages() {
         val dir = System.getProperty("toque.webPages")

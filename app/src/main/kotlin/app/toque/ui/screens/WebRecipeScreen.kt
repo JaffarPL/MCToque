@@ -74,6 +74,8 @@ class WebRecipeScreen(a: MainActivity, private val hit: WebHit) : Screen(a) {
             left.addView(image, Ui.lp(Ui.MATCH, Ui.u(210), b = 12))
             WebRecipes.image(image, r.image, Ui.u(400))
         }
+        // Ania gotuje cache parfois la note de sa page : celle de la liste, sinon.
+        (r.rating ?: hit.rating)?.let { left.addView(WebRecipesScreen.rating(c, it), Ui.lp(b = 8)) }
         for (f in r.facts) left.addView(Ui.text(c, f, 17f, Ui.TEXT2), Ui.lp(b = 4))
         val ingredients = heading(tr("Ingrédients"))
         left.addView(ingredients, Ui.lp(t = 8, b = 4))
