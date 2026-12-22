@@ -159,8 +159,8 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         leftSlot.addView(backGroup, LayoutParams(Ui.WRAP, Ui.WRAP))
         addView(leftSlot, LayoutParams(0, Ui.WRAP, 1f))
         val inset = Ui.u((TOUCH - ITEM) / 2)
-        // Le bouton touche le bout de la pastille : la même marge que son propre fond à droite.
-        radio.background = InsetDrawable(Ui.round(Ui.SURFACE2, ITEM / 2f, Ui.ACCENT_INK, 1.5f), 0, inset, inset, inset)
+        // Le même fond que la température et l'heure. Le bouton touche le bout de la pastille : la même marge à droite.
+        radio.background = InsetDrawable(Ui.round(Ui.SURFACE2, ITEM / 2f), 0, inset, inset, inset)
         radio.setPadding(0, 0, 0, 0)
         radio.addView(radioName, LayoutParams(Ui.WRAP, Ui.u(TOUCH)))
         radio.addView(radioButton, LayoutParams(Ui.u(TOUCH), Ui.u(TOUCH)))
