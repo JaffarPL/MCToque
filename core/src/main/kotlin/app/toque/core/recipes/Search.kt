@@ -172,6 +172,8 @@ data class RecipeFilter(
     val favoritesOnly: Boolean = false,
     val source: RecipeSource? = null,
     val maxMinutes: Int = 0,
+    /** Plusieurs origines à la fois (fenêtre « Source » du robot) ; vide : pas de condition. Une seule : [source]. */
+    val sources: Set<RecipeSource> = emptySet(),
 )
 
 /**
@@ -457,6 +459,7 @@ class SearchIndex private constructor(parts: Parts) {
         if (f.category.isNotEmpty() && e.category != f.category) return false
         if (f.favoritesOnly && !e.favorite) return false
         if (f.source != null && e.source != f.source) return false
+        if (f.sources.isNotEmpty() && e.source !in f.sources) return false
         if (f.maxMinutes > 0 && (e.totalMinutes <= 0 || e.totalMinutes > f.maxMinutes)) return false
         return true
     }
