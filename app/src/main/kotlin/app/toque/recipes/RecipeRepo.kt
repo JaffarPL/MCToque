@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import app.toque.Logbook
+import app.toque.Prefs
 import app.toque.core.mealie.MealieRecipes
 import app.toque.core.tandoor.TandoorRecipes
 import app.toque.core.recipes.CommunityRecipes
@@ -30,6 +31,7 @@ import java.io.File
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -46,6 +48,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * plus ancienne de Toque comprise) : une fiche absente est refaite au démarrage suivant.
  */
 class RecipeRepo(private val context: Context, private val log: Logbook? = null) {
+    private val prefs = Prefs(context)
+
     /** Table des fiches utilisable (créée sans erreur). Sinon : l'ancien chargement, recette par recette. */
     @Volatile private var summariesOk = false
 
@@ -79,6 +83,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     }
     /** Cache mémoire borné des recettes décodées : évite de relire SQLite et redécoder le JSON sur le fil principal. */
     private val recipeCache = android.util.LruCache<String, Recipe>(24)
+    private val cacheVersion = AtomicInteger()
     private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "toque-recettes").apply { priority = Thread.NORM_PRIORITY - 1 } }
     /** Mises à jour de l'index en mémoire (recette perso enregistrée) sans attendre la base. */
     private val memo = Executors.newSingleThreadExecutor { r -> Thread(r, "toque-index") }
@@ -102,17 +107,22 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     /** Adaptations personnelles (note, quantités, pesées), par identifiant de recette. */
     private val adjustments = ConcurrentHashMap<String, RecipeAdjustments>()
     @Volatile private var adjustmentsLoaded = false
+    private val adjustmentsReady = CountDownLatch(1)
+    /** Recettes dont les adaptations ont été modifiées avant la fin du préchargement (évite un écrasement). */
+    private val adjustmentsTouched: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     /**
      * Recette perso enregistrée ou supprimée en mémoire avant que la base ne l'ait écrite ; gardée
      * jusqu'à ce qu'un index lu dans la base après cette écriture soit en place. [recipe] null : supprimée.
      */
-    private class Change(val seq: Long, val id: String, val recipe: Recipe?, val indexed: IndexedRecipe?)
+    private class Change(val seq: Long, val id: String, val recipe: Recipe?, val indexed: IndexedRecipe?, @Volatile var written: Boolean = false)
     private val lock = Any()
     private val pending = ArrayList<Change>()
     private var lastSeq = 0L
-    /** Dernier changement écrit dans la base (fil des recettes). */
+    /** Dernier changement écrit avec succès dans la base (fil des recettes). */
     @Volatile private var writtenSeq = 0L
+    /** Dernier numéro de changement déjà inclus dans un index publié (sous [lock]). */
+    private var publishedSeq = 0L
 
     private val loadRequested = AtomicBoolean(false)
     @Volatile private var loadStartMs = 0L
@@ -125,9 +135,26 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     internal val builds = AtomicInteger()
     internal var beforeFullLoad: (() -> Unit)? = null
     internal var afterBackfillChunk: ((Int) -> Unit)? = null
+    /** Essais : crochets pour simuler une écriture en échec et vérifier le fil du préchargement des adaptations. */
+    internal var beforeUserWrite: ((String) -> Unit)? = null
+    internal var onAdjustmentsLoad: ((Thread) -> Unit)? = null
     /** Essais : le dernier chargement a dû relire toutes les recettes (fiches indisponibles). */
     @Volatile internal var usedFallback = false
         private set
+
+    init {
+        exec.execute { preloadAdjustments() }
+    }
+
+    private fun preloadAdjustments() {
+        try {
+            loadAdjustments(helper.writableDatabase)
+        } catch (e: Exception) {
+            log?.write("recettes", "préchargement des adaptations impossible : $e")
+        } finally {
+            adjustmentsReady.countDown()
+        }
+    }
 
     val imagesDir: File by lazy { File(context.filesDir, "images").apply { mkdirs() } }
 
@@ -185,6 +212,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
 
     /** Recharge l'index après des écritures de la synchro : directement l'index complet (pas de retour aux titres seuls). */
     private fun reloadNow() {
+        cacheVersion.incrementAndGet()
         recipeCache.evictAll()
         val db = helper.writableDatabase
         loadUserState(db)
@@ -205,8 +233,12 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     private fun publish(built: SearchIndex, snap: Long) {
         builds.incrementAndGet()
         synchronized(lock) {
+            if (snap > publishedSeq) publishedSeq = snap
             val it = pending.iterator()
-            while (it.hasNext()) if (it.next().seq <= snap) it.remove()
+            while (it.hasNext()) {
+                val c = it.next()
+                if (c.written && c.seq <= snap) it.remove()
+            }
             index = withPending(built).also { ix -> ix.applyFavorites(synchronized(favorites) { HashSet(favorites) }) }
             loaded = true
         }
@@ -318,12 +350,14 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     private fun robotsOf(r: Recipe): String {
         val ok = RobotProfiles.ALL.filter { p ->
             try {
-                RecipeCompat.supports(r, p)
+                RecipeCompat.supports(r, p, includeSmartRecipes = true)
             } catch (_: Exception) {
                 false
             }
         }
-        return ok.joinToString(" ", prefix = " ", postfix = " ") { it.id }
+        return ok.joinToString(" ", prefix = " ", postfix = " ") {
+            if (r.smartSupplement && it === RobotProfiles.MC_CONNECT) CONNECT_SUPPLEMENT else it.id
+        }
     }
 
     private fun writeSummary(db: SQLiteDatabase, ix: IndexedRecipe, robots: String) {
@@ -367,7 +401,10 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         val out = ArrayList<IndexedRecipe>()
         val cols = "rowid, id, title, norm_title, category, tags, minutes, image, machine_steps, rating, rating_count, language, source, head, robots" +
             if (withBody) ", body" else ""
-        val robot = " " + RobotProfiles.active.id + " "
+        val active = RobotProfiles.active
+        val robot = " " + active.id + " "
+        val supplements = active === RobotProfiles.MC_CONNECT && prefs.includeSmartRecipes
+        val members = prefs.includeMemberRecipes
         var hidden = 0
         var after = -1L
         while (true) {
@@ -377,14 +414,20 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
                 while (c.moveToNext()) {
                     n++
                     after = c.getLong(0)
-                    if (!c.getString(14).contains(robot)) {
-                        hidden++
+                    val source = SOURCES[c.getString(12)] ?: RecipeSource.IMPORTED
+                    if (!members && source == RecipeSource.LIDL_COMMUNITY) continue
+                    val robots = c.getString(14)
+                    val supplement = " $CONNECT_SUPPLEMENT " in robots
+                    if (robot !in robots && !(supplements && supplement)) {
+                        // Supplément Smart désactivé sur le Connect : un choix, comme pour les membres,
+                        // pas une recette faite pour un autre robot.
+                        if (!(supplement && active === RobotProfiles.MC_CONNECT)) hidden++
                         continue
                     }
                     val tags = c.getString(5)
                     val e = SearchIndex.Entry(c.getString(1), c.getString(2), c.getString(4),
                         if (tags.isEmpty()) emptyList() else tags.split('\n'), false,
-                        SOURCES[c.getString(12)] ?: RecipeSource.IMPORTED,
+                        source,
                         c.getInt(6), c.getString(7), c.getInt(8), c.getString(3), c.getDouble(9), c.getInt(10), c.getString(11))
                     out += IndexedRecipe(e, c.getString(13), if (withBody) c.getString(15) else "")
                 }
@@ -399,6 +442,8 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     private fun legacyIndex(db: SQLiteDatabase): SearchIndex {
         val list = ArrayList<Recipe>()
         val robot = RobotProfiles.active
+        val supplements = prefs.includeSmartRecipes
+        val members = prefs.includeMemberRecipes
         var hidden = 0
         var after = -1L
         while (true) {
@@ -412,9 +457,12 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
                     } catch (_: Exception) {
                         null
                     } ?: continue
+                    if (!members && r.source == RecipeSource.LIDL_COMMUNITY) continue
+                    // Supplément Smart désactivé sur le Connect : écarté sans être compté (voir readSummaries).
+                    if (!supplements && r.smartSupplement && robot === RobotProfiles.MC_CONNECT) continue
                     // Seulement les recettes que ce robot sait faire (programmes, températures, robots du site).
                     val ok = try {
-                        RecipeCompat.supports(r, robot)
+                        RecipeCompat.supports(r, robot, supplements)
                     } catch (_: Exception) {
                         false
                     }
@@ -440,6 +488,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         v.put("json", RecipeCodec.encode(clean))
         v.put("updated", now)
         db.insertWithOnConflict("recipes", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+        cacheVersion.incrementAndGet()
         recipeCache.remove(r.id)
         if (summariesOk) {
             // Sans fiche (erreur), la recette est simplement refaite au prochain démarrage.
@@ -458,26 +507,31 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
 
     val count: Int get() = index.entries.size
 
-    /** Changement pas encore écrit pour [id], ou null. */
+    /** Changement pas encore écrit (ou en échec d'écriture) pour [id], ou null. */
     private fun pendingFor(id: String): Change? = synchronized(lock) {
         val written = writtenSeq
-        pending.lastOrNull { it.id == id && it.seq > written }
+        pending.lastOrNull { it.id == id && (!it.written || it.seq > written) }
     }
 
-    /** Lecture d'une recette (rapide : cache mémoire LRU, sinon une seule ligne SQLite). */
-    fun get(id: String): Recipe? {
-        pendingFor(id)?.let { return it.recipe?.copy(favorite = isFavorite(id)) }
-        recipeCache.get(id)?.let { return it.copy(favorite = isFavorite(id)) }
-        helper.readableDatabase.rawQuery("SELECT json FROM recipes WHERE id = ?", arrayOf(id)).use { c ->
+    private fun readRecipe(db: SQLiteDatabase, id: String): Recipe? {
+        return db.rawQuery("SELECT json FROM recipes WHERE id = ?", arrayOf(id)).use { c ->
             if (!c.moveToFirst()) return null
-            val r = try {
+            try {
                 RecipeCodec.decode(c.getString(0), RecipeSource.IMPORTED)
             } catch (_: Exception) {
                 null
-            } ?: return null
-            recipeCache.put(id, r)
-            return r.copy(favorite = isFavorite(id))
+            }
         }
+    }
+
+    /** Lecture d'une recette (rapide : cache mémoire LRU, sinon une seule ligne SQLite, lue sur le fil qui la demande : il l'attendrait de toute façon). */
+    fun get(id: String): Recipe? {
+        pendingFor(id)?.let { return it.recipe?.copy(favorite = isFavorite(id)) }
+        recipeCache.get(id)?.let { return it.copy(favorite = isFavorite(id)) }
+        val ver = cacheVersion.get()
+        val r = readRecipe(helper.readableDatabase, id) ?: return null
+        if (cacheVersion.get() == ver && pendingFor(id) == null) recipeCache.put(id, r)
+        return r.copy(favorite = isFavorite(id))
     }
 
     /** La recette avec les adaptations de l'utilisateur (quantités et pesées corrigées). */
@@ -487,19 +541,32 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         if (adjustmentsLoaded) return
         synchronized(adjustments) {
             if (adjustmentsLoaded) return
-            db.rawQuery("SELECT id, json FROM adjustments", null).use { c ->
-                while (c.moveToNext()) {
-                    val a = RecipeAdjustments.decode(c.getString(1))
-                    if (!a.isEmpty) adjustments[c.getString(0)] = a
+            onAdjustmentsLoad?.invoke(Thread.currentThread())
+            try {
+                db.rawQuery("SELECT id, json FROM adjustments", null).use { c ->
+                    while (c.moveToNext()) {
+                        val id = c.getString(0)
+                        if (id in adjustmentsTouched) continue
+                        val a = RecipeAdjustments.decode(c.getString(1))
+                        if (!a.isEmpty) adjustments[id] = a
+                    }
                 }
+                adjustmentsLoaded = true
+            } finally {
+                adjustmentsReady.countDown()
             }
-            adjustmentsLoaded = true
         }
     }
 
     /** Adaptations de l'utilisateur pour cette recette. Conservées d'une synchronisation à l'autre. */
     fun adjustmentsOf(id: String): RecipeAdjustments {
-        if (!adjustmentsLoaded) loadAdjustments(helper.writableDatabase)
+        if (!adjustmentsLoaded) {
+            try {
+                adjustmentsReady.await()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
         return adjustments[id] ?: RecipeAdjustments()
     }
 
@@ -512,7 +579,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     }
 
     fun setAdjustments(id: String, a: RecipeAdjustments) {
-        if (!adjustmentsLoaded) loadAdjustments(helper.writableDatabase)
+        adjustmentsTouched += id
         if (a.isEmpty) adjustments.remove(id) else adjustments[id] = a
         adjustedChanged(id)
         exec.execute { writeAdjustments(helper.writableDatabase, id, a) }
@@ -678,6 +745,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         try {
             db.delete("recipes", "id NOT LIKE ? AND id NOT LIKE ? AND id NOT LIKE ?",
                 arrayOf(UserRecipes.ID_PREFIX + "%", CommunityRecipes.ID_PREFIX + "%", MealieRecipes.ID_PREFIX + "%", TandoorRecipes.ID_PREFIX + "%"))
+            cacheVersion.incrementAndGet()
             recipeCache.evictAll()
             val now = System.currentTimeMillis()
             for (r in recipes) {
@@ -729,6 +797,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
             try {
                 for (id in gone.keys) {
                     db.delete("recipes", "id = ?", arrayOf(id))
+                    cacheVersion.incrementAndGet()
                     recipeCache.remove(id)
                 }
                 carryOver(db, gone)
@@ -757,6 +826,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
             try {
                 for (id in gone) {
                     db.delete("recipes", "id = ?", arrayOf(id))
+                    cacheVersion.incrementAndGet()
                     recipeCache.remove(id)
                 }
                 db.setTransactionSuccessful()
@@ -789,6 +859,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
             try {
                 for (id in gone) {
                     db.delete("recipes", "id = ?", arrayOf(id))
+                    cacheVersion.incrementAndGet()
                     recipeCache.remove(id)
                 }
                 db.setTransactionSuccessful()
@@ -808,6 +879,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
             try {
                 for (id in gone) {
                     db.delete("recipes", "id = ?", arrayOf(id))
+                    cacheVersion.incrementAndGet()
                     recipeCache.remove(id)
                 }
                 db.setTransactionSuccessful()
@@ -827,6 +899,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     fun saveUser(r: Recipe) {
         require(UserRecipes.isUser(r.id))
         val rec = r.copy(source = RecipeSource.USER)
+        cacheVersion.incrementAndGet()
         recipeCache.put(rec.id, rec)
         val ix = SearchWords.of(rec.copy(favorite = false))
         change(Change(0, rec.id, rec, ix)) { db ->
@@ -843,7 +916,15 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     /** Supprime une recette perso, avec sa note, ses corrections, son favori et ses cuissons. */
     fun deleteUser(id: String) {
         if (!UserRecipes.isUser(id)) return
+        // L'image créée par l'IA pour cette recette part avec elle (les photos des autres sources ont leur propre ménage).
+        val aiImage = try { get(id)?.image.orEmpty() } catch (_: Exception) { "" }
+        if (app.toque.core.ai.AiRecipes.isImage(aiImage)) {
+            imageNames -= aiImage
+            exec.execute { File(imagesDir, aiImage).delete() }
+        }
+        cacheVersion.incrementAndGet()
         recipeCache.remove(id)
+        adjustmentsTouched += id
         adjustments.remove(id)
         cooked.remove(id)
         synchronized(favorites) { favorites -= id }
@@ -860,24 +941,35 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
 
     /** Un changement de recette perso : noté en attente, appliqué à l'index en mémoire, puis écrit par [write]. */
     private fun change(c0: Change, write: (SQLiteDatabase) -> Unit) {
-        synchronized(lock) {
-            val c = Change(++lastSeq, c0.id, c0.recipe, c0.indexed)
-            pending += c
+        val c = synchronized(lock) {
+            val created = Change(++lastSeq, c0.id, c0.recipe, c0.indexed)
+            pending += created
             // Dans le verrou : les écritures partent dans l'ordre des numéros.
             exec.execute {
                 try {
+                    beforeUserWrite?.invoke(created.id)
                     write(helper.writableDatabase)
+                    synchronized(lock) {
+                        created.written = true
+                        if (created.seq > writtenSeq) writtenSeq = created.seq
+                        // Une écriture réussie remplace d'éventuels échecs plus anciens sur la même recette.
+                        val it = pending.iterator()
+                        while (it.hasNext()) {
+                            val old = it.next()
+                            if (old.id == created.id && old.seq < created.seq && !old.written) it.remove()
+                        }
+                    }
                 } catch (e: Exception) {
                     log?.crash("recettes", e)
-                } finally {
-                    writtenSeq = c.seq
                 }
             }
+            created
         }
         memo.execute {
             synchronized(lock) {
-                c0.indexed?.entry?.favorite = isFavorite(c0.id)
-                index = if (c0.indexed != null) index.withChanges(listOf(c0.indexed)) else index.withChanges(emptyList(), listOf(c0.id))
+                if (c.written && c.seq <= publishedSeq) return@execute
+                c.indexed?.entry?.favorite = isFavorite(c.id)
+                index = if (c.indexed != null) index.withChanges(listOf(c.indexed)) else index.withChanges(emptyList(), listOf(c.id))
             }
             notifyChanged()
         }
@@ -941,7 +1033,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
                 usage.remove(id)
             }
             adjustments[id]?.let { a ->
-                val r = get(target) ?: return@let
+                val r = readRecipe(db, target) ?: return@let
                 val merged = a.carriedTo(r, adjustments[target] ?: RecipeAdjustments())
                 if (merged.isEmpty) return@let
                 adjustments[target] = merged
@@ -1048,6 +1140,8 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     }
 
     companion object {
+        private const val CONNECT_SUPPLEMENT = "mc-connect-smart"
+
         /** Fiches courtes et mots de recherche ; le numéro suit celui du découpage ([SearchWords.VERSION]). */
         val SUMMARIES = "summaries_v" + SearchWords.VERSION
         /** Origines par nom, pour relire les fiches (une recherche par recette). */

@@ -241,19 +241,37 @@ class MainActivity : Activity() {
         showOverlay(card, 680, dismissOnScrim = false)
     }
 
-    /** Ce que la tablette laisse voir (applis d'origine installées, Android, ports), sans parler à la base. */
+    /** Ce que la tablette laisse voir (applis d'origine installées, Android, carte, ports), sans parler à la base. */
     private fun deviceFacts(): DeviceFacts {
         val pm = packageManager
-        val installed = RobotProfiles.ALL.map { it.vendorPackage }.filter { pkg ->
+        @Suppress("DEPRECATION")
+        val flags = if (android.os.Build.VERSION.SDK_INT >= 24)
+            android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS
+        else
+            android.content.pm.PackageManager.GET_DISABLED_COMPONENTS
+        val installed = RobotProfiles.ALL.map { it.vendorPackage }.distinct().filter { pkg ->
             try {
-                pm.getPackageInfo(pkg, 0)
+                pm.getPackageInfo(pkg, flags)
                 true
             } catch (_: Exception) {
                 false
             }
         }.toSet()
-        val ports = RobotProfiles.ALL.map { it.serialDevice }.filter { java.io.File(it).exists() }.toSet()
-        return DeviceFacts(installed, android.os.Build.VERSION.SDK_INT, ports)
+        val ports = RobotProfiles.ALL.map { it.serialDevice }.distinct().filter { java.io.File(it).exists() }.toSet()
+        val platform = try {
+            val c = Class.forName("android.os.SystemProperties")
+            (c.getMethod("get", String::class.java).invoke(null, "ro.board.platform") as? String).orEmpty()
+        } catch (_: Throwable) {
+            ""
+        }
+        return DeviceFacts(
+            installedPackages = installed,
+            sdkInt = android.os.Build.VERSION.SDK_INT,
+            serialDevices = ports,
+            boardPlatform = platform,
+            hardware = android.os.Build.HARDWARE.orEmpty(),
+            productModel = android.os.Build.MODEL.orEmpty(),
+        )
     }
 
     /**
@@ -532,6 +550,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         main.removeCallbacks(knobLongPressRunnable)
+        current?.onAppPause()
         super.onPause()
     }
 
@@ -973,6 +992,7 @@ class MainActivity : Activity() {
     }
 
     private var onStorage: ((Boolean) -> Unit)? = null
+    private var onMicrophone: ((Boolean) -> Unit)? = null
 
     /** Accès au dossier Download (import et export de recettes) ; Android le demande une fois. */
     fun withStorage(then: (Boolean) -> Unit) {
@@ -982,12 +1002,31 @@ class MainActivity : Activity() {
         requestPermissions(perms, STORAGE_REQUEST)
     }
 
+    /** Le microphone est demandé seulement quand la personne veut enregistrer. */
+    fun withMicrophone(then: (Boolean) -> Unit) {
+        val perm = android.Manifest.permission.RECORD_AUDIO
+        if (checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) { then(true); return }
+        onMicrophone = then
+        try {
+            requestPermissions(arrayOf(perm), MICROPHONE_REQUEST)
+        } catch (_: Exception) {
+            onMicrophone = null
+            then(false)
+        }
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != STORAGE_REQUEST) return
         val ok = grantResults.isNotEmpty() && grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }
-        onStorage?.invoke(ok)
-        onStorage = null
+        when (requestCode) {
+            STORAGE_REQUEST -> { onStorage?.invoke(ok); onStorage = null }
+            MICROPHONE_REQUEST -> {
+                val callback = onMicrophone
+                onMicrophone = null
+                callback?.invoke(ok)
+            }
+            else -> return
+        }
         immersive()
     }
 
@@ -1192,6 +1231,7 @@ class MainActivity : Activity() {
         /** L'écran de démarrage choisi (cuisson manuelle) a déjà été ouvert dans ce processus. */
         private var startScreenShown = false
         private const val STORAGE_REQUEST = 7
+        private const val MICROPHONE_REQUEST = 8
         /** L'appli Magisk sous son nom d'origine (son réglage « Masquer l'appli » lui en donne un autre). */
         const val MAGISK_PACKAGE = "com.topjohnwu.magisk"
         private const val PRESS = 2
