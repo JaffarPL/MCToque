@@ -89,6 +89,8 @@ android {
             test.systemProperty("toque.screenshots", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
             // Mesures de vitesse (AdbWifiTest) : `-Dtoque.bench=true` sur la ligne de commande de Gradle.
             providers.systemProperty("toque.bench").orNull?.let { test.systemProperty("toque.bench", it) }
+            // Pages de recettes enregistrées, pour les captures de WebRecipesTest : `-Dtoque.webPages=<dossier>`.
+            providers.systemProperty("toque.webPages").orNull?.let { test.systemProperty("toque.webPages", it) }
             test.dependsOn(robolectricJars)
             test.maxHeapSize = "2g"
             test.testLogging { events("passed", "skipped", "failed") }

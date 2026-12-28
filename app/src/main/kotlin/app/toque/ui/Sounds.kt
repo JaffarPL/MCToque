@@ -19,6 +19,9 @@ object Sounds {
     private const val RATE = 22_050
     private val player = Executors.newSingleThreadExecutor { r -> Thread(r, "toque-son").apply { isDaemon = true } }
 
+    /** Un son va jouer, pendant ce nombre de millisecondes : la radio baisse le temps qu'il passe. */
+    @Volatile var onSound: ((Int) -> Unit)? = null
+
     /** Une note : fréquence (Hz), durée (ms), volume (0..1). Fréquence 0 = silence. */
     private class Note(val hz: Double, val ms: Int, val gain: Double = 1.0, val decay: Double = 3.0, val bell: Boolean = false)
 
@@ -73,6 +76,7 @@ object Sounds {
     private fun play(notes: List<Note>) {
         player.execute {
             val pcm = render(notes)
+            onSound?.invoke(notes.sumOf { it.ms })
             val track = try {
                 @Suppress("DEPRECATION")
                 AudioTrack(AudioManager.STREAM_MUSIC, RATE, AudioFormat.CHANNEL_OUT_MONO,

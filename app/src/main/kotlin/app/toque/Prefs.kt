@@ -190,6 +190,8 @@ class Prefs(context: Context) {
      * rétroéclairage s'éteint.
      */
     var deepSleep: Boolean by boolPref("deepSleep", false)
+    /** Poser ou retirer quelque chose sur la balance rallume l'écran (une fois le poids posé, #170). */
+    var wakeOnScale: Boolean by boolPref("wakeOnScale", true)
     /**
      * Extinction totale en cours : le rétroéclairage est à 0 et la base en veille. Encore vrai au démarrage de
      * Toque (mise à jour, plantage pendant la veille) : on les rallume. Écrit tout de suite, hors du fil de l'interface.
@@ -403,6 +405,13 @@ class Prefs(context: Context) {
     fun forgetTandoor() {
         p.edit().remove("tandoorUrl").remove("tandoorToken").remove("tandoorLastResult").remove("tandoorLastMs").apply()
     }
+
+    // ------------------------------------------------------------------ radio Internet
+
+    /** Dernière station écoutée et favoris, au format de [app.toque.core.radio.RadioStations.encode]. */
+    var radioStation: String by stringPref("radioStation", "")
+    var radioFavorites: String by stringPref("radioFavorites", "")
+    var radioVolume: Int by intPref("radioVolume", 7)
 
     /** Oublie le serveur Mealie relié. */
     fun forgetMealie() {

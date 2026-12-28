@@ -31,6 +31,8 @@ import app.toque.core.recipes.RecipeSort
 import app.toque.core.recipes.RecipeSource
 import app.toque.core.recipes.SearchIndex
 import app.toque.core.recipes.UserRecipes
+import app.toque.core.web.WebFavorites
+import app.toque.recipes.WebRecipes
 import app.toque.ui.Icon
 import app.toque.ui.ImageLoader
 import app.toque.ui.KnobFocus
@@ -458,9 +460,10 @@ class RecipesScreen(
         val repo = a.app.recipes
         val index = repo.index
         val loaded = repo.loaded
+        val web = a.app.webFavorites.all
         refreshSort()
         searchExec.execute {
-            val hits = sel.select(index, q, order, { repo.recentIds() }, { repo.mostCookedIds() })
+            val hits = WebFavorites.merge(sel.select(index, q, order, { repo.recentIds() }, { repo.mostCookedIds() }), web, sel, q, order)
             view.post {
                 if (gen != generation) return@post
                 // Autre liste : un cadre posé sur une recette repart de la première visible. La même
@@ -699,6 +702,7 @@ class RecipesScreen(
 
     private fun open(pos: Int) {
         val hit = results.getOrNull(pos) ?: return
+        a.app.webFavorites.find(hit.entry.id)?.let { a.push(WebRecipeScreen(a, it.hit)); return }
         val r = a.app.recipes.get(hit.entry.id)
         if (r != null) a.push(RecipeScreen(a, r))
     }
@@ -829,8 +833,9 @@ class RecipesScreen(
         fun bind(e: SearchIndex.Entry) {
             title.text = e.title
             meta.text = metaOf(e)
-            star.visibility = if (a.app.recipes.isFavorite(e.id)) View.VISIBLE else View.GONE
-            val tag = badgeOf(e)
+            val web = e.id.startsWith("https://") // favori du web : son adresse
+            star.visibility = if (web || a.app.recipes.isFavorite(e.id)) View.VISIBLE else View.GONE
+            val tag = if (web) "" else badgeOf(e)
             badge.text = tag
             badge.visibility = if (tag.isEmpty()) View.GONE else View.VISIBLE
             val bucket = Ui.placeholderBucket(e.title)
@@ -839,7 +844,8 @@ class RecipesScreen(
                 placeholderBg.colors = Ui.placeholderPair(bucket)
             }
             initials.text = Ui.initials(e.title)
-            ImageLoader.load(image, a.app.recipes.imageFile(e.image), imgSize)
+            if (web) WebRecipes.image(image, e.image, imgSize)
+            else ImageLoader.load(image, a.app.recipes.imageFile(e.image), imgSize)
         }
     }
 

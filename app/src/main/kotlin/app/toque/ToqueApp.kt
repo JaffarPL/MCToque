@@ -23,11 +23,15 @@ open class ToqueApp : Application() {
         private set
     val machine: MachineClient by lazy { MachineClient(this) }
     val recipes: RecipeRepo by lazy { RecipeRepo(this, log) }
+    /** Recettes du web en favori (processus de l'interface). */
+    val webFavorites: app.toque.recipes.WebFavoriteStore by lazy { app.toque.recipes.WebFavoriteStore(this, log) }
     /** toqueapp.org : compte relié, recettes de la communauté. */
     val site: app.toque.site.SiteAccount by lazy { app.toque.site.SiteAccount(this) }
     /** Serveur Mealie relié (recettes auto-hébergées, en lecture seule). */
     val mealie: app.toque.mealie.MealieAccount by lazy { app.toque.mealie.MealieAccount(this) }
     val tandoor: app.toque.tandoor.TandoorAccount by lazy { app.toque.tandoor.TandoorAccount(this) }
+    /** Radio Internet (processus de l'interface). */
+    val radio: app.toque.radio.Radio by lazy { app.toque.radio.Radio(this) }
     /** Toque Compagnon (téléphones sur le Wi-Fi) ; processus de l'interface seulement, null s'il n'a pas pu démarrer. */
     var companion: RobotCompanion? = null
         private set
