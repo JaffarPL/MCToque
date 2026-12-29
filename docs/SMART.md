@@ -92,6 +92,9 @@ scatter (ceux du Connect), ni aucune autre étape de ce script sur un Smart.
    `tools/robot/setup-root.sh` en root). Ensuite, Réglages › Mises à jour prend tout seul l'APK du
    Smart.
 
+   Après une mise à jour, Android 8.1 peut afficher une page d'autorisation (le microphone, pour la recherche
+   vocale) et Toque ne s'ouvre qu'une fois la réponse donnée : acceptez ou refusez, tout le reste marche pareil.
+
    Vous aviez une version de test `0.8.0-smart.N` ? Installez la 0.8.0 par-dessus avec la même
    commande, une seule fois : l'outil de mise à jour de ces versions de test ne la propose pas.
 3. Au démarrage, « Quel est votre robot ? » : **Monsieur Cuisine Smart**.

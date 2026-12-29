@@ -88,6 +88,9 @@ Connect's), nor any other step of that script on a Smart.
    `tools/robot/setup-root.sh` as root). After that, Settings › Updates takes the Smart APK by
    itself.
 
+   After an update, Android 8.1 may show a permission page (the microphone, for voice search), and Toque only
+   opens once you have answered: allow or refuse, everything else works the same.
+
    Had a `0.8.0-smart.N` test version? Install 0.8.0 over it with the same command, once: the updater
    of those test versions does not offer it.
 3. On start, "Which robot is this?": **Monsieur Cuisine Smart**.

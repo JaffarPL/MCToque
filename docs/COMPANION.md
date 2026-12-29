@@ -365,7 +365,7 @@ section 5.
 | param | default | values |
 |---|---|---|
 | `q` | "" | free text, ≤ 100 characters (tolerant search: accents, plurals, typos) |
-| `filter` | `all` | `all`, `recent`, `frequent`, `favorites`, `user`, `community`, `lidl_community`, `imported`, `mealie`, `quick`, `category` |
+| `filter` | `all` | `all`, `recent`, `frequent`, `favorites`, `user`, `community`, `lidl_community`, `imported`, `mealie`, `tandoor`, `vegetarian`, `quick`, `category` |
 | `category` | — | with `filter=category` only (required then): a category name, 1–100 characters, no control character |
 | `offset` | 0 | 0–100000 |
 | `limit` | 20 | clamped to 1–50 (the phone asks 48) |
@@ -391,7 +391,9 @@ A category that no longer exists gives an empty page, not an error. Reply:
  "filters":[{"filter":"all"},{"filter":"recent"},{"filter":"frequent"},{"filter":"favorites"},{"filter":"user"},
   {"filter":"quick"},{"filter":"category","category":"Desserts"},{"filter":"category","category":"Soupes"}]}
 ```
-`user`: the robot owner's own recipe ("Ma recette"). `rating`: average out of 5, 0 if none. Errors:
+`user`: the robot owner's own recipe ("Ma recette"). `rating`: average out of 5, 0 if none. Two fields are there only
+when they say something (Toque 0.17.0 or later): `"author"`, and `"vegetarian":true` when the category or a label of the
+recipe says vegetarian or vegan. Errors:
 `400 bad_request` for a bad parameter (unknown `filter`, `category` missing, empty or too long with
 `filter=category`, `category` given with another filter).
 
@@ -402,7 +404,7 @@ toqueapp.org (a phone that does not know this filter drops the entry: those reci
 in the search). When the catalogue contains contributions from members of monsieur-cuisine.com,
 `lidl_community` selects those contributions and `imported` selects official Lidl recipes and
 imports from the stock app. Each is also available when selected. Older clients skip unknown
-filters. The remaining filters include `quick` and up to 30 categories, alphabetical
+filters. `vegetarian` comes when at least one recipe carries such a label. The remaining filters include `quick` and up to 30 categories, alphabetical
 (accents ignored). Each entry is exactly the `filter` (and `category`) to send back. The phone shows
 the fixed ones with its own translations (same French keys as the robot) and category names as
 they are, and skips a `filter` it does not know. Why on the first page rather than a route of its
