@@ -8,11 +8,12 @@ import app.toque.core.i18n.tr
  * de date de publication fiable (seulement la date de dernière modification de la fiche).
  */
 enum class RecipeSort(val key: String) {
-    TITLE("title"), RATING("rating"), DURATION("duration");
+    TITLE("title"), AUTHOR("author"), RATING("rating"), DURATION("duration");
 
     /** Texte du choix ; [searching] : un texte est tapé, l'ordre habituel est alors la pertinence. */
     fun label(searching: Boolean): String = when (this) {
         TITLE -> if (searching) tr("Pertinence") else tr("A à Z")
+        AUTHOR -> tr("Par auteur")
         RATING -> tr("Les mieux notées")
         DURATION -> tr("Les plus rapides")
     }
@@ -43,9 +44,29 @@ enum class RecipeSort(val key: String) {
             }
         }
 
+        /** Par auteur, de A à Z (sans auteur à la fin), puis par titre. Chaque nom n'est normalisé qu'une fois. */
+        private fun sortedByAuthor(hits: List<SearchIndex.Hit>): List<SearchIndex.Hit> {
+            val names = HashMap<String, String>()
+            fun key(h: SearchIndex.Hit): String {
+                val a = h.entry.author
+                return names[a] ?: TextNorm.normalize(a).also { names[a] = it }
+            }
+            return hits.sortedWith { x, y ->
+                val a = key(x)
+                val b = key(y)
+                when {
+                    a == b -> x.entry.normTitle.compareTo(y.entry.normTitle)
+                    a.isEmpty() -> 1
+                    b.isEmpty() -> -1
+                    else -> a.compareTo(b)
+                }
+            }
+        }
+
         /** [hits] dans l'ordre [sort] ([TITLE] : tels quels). */
         fun apply(hits: List<SearchIndex.Hit>, sort: RecipeSort): List<SearchIndex.Hit> = when (sort) {
             TITLE -> hits
+            AUTHOR -> sortedByAuthor(hits)
             RATING -> hits.sortedWith(byRating)
             DURATION -> hits.sortedWith(byDuration)
         }
@@ -73,6 +94,8 @@ data class ChipSelection(
     val tandoor: Boolean = false,
     val lidlCommunity: Boolean = false,
     val official: Boolean = false,
+    val vegetarian: Boolean = false,
+    val author: String = "",
 ) {
     /** Aucun filtre ni vue : « Toutes ». */
     val isAll: Boolean get() = usage == null && !hasFilters
@@ -93,9 +116,9 @@ data class ChipSelection(
         else -> false
     }
 
-    val hasFilters: Boolean get() = category.isNotEmpty() || quick || favorites || origins.isNotEmpty()
+    val hasFilters: Boolean get() = category.isNotEmpty() || quick || favorites || vegetarian || origins.isNotEmpty() || author.isNotEmpty()
 
-    /** Changer de source conserve la catégorie, les favoris et la durée. */
+    /** Changer de source conserve la catégorie, les favoris, végétarien et la durée ; un auteur choisi s'efface. */
     fun withOrigin(chip: RecipeChip?) = withOrigins(listOfNotNull(chip))
 
     /** Exactement ces origines (aucune : toutes les recettes) ; catégorie, favoris et durée restent. */
@@ -103,7 +126,11 @@ data class ChipSelection(
         user = RecipeChip.USER in chips, community = RecipeChip.COMMUNITY in chips,
         lidlCommunity = RecipeChip.LIDL_COMMUNITY in chips, official = RecipeChip.IMPORTED in chips,
         mealie = RecipeChip.MEALIE in chips, tandoor = RecipeChip.TANDOOR in chips,
+        author = "",
     )
+
+    /** Les recettes d'un auteur (vide : aucun) ; les origines s'éteignent, le reste ne change pas. */
+    fun withAuthor(name: String) = (if (usage != null) ChipSelection() else this).withOrigins(emptyList()).copy(author = name)
 
     /** Allume ou éteint une origine en gardant les autres (choix de plusieurs sources) ; quitte une vue par les cuissons. */
     fun toggleOrigin(chip: RecipeChip): ChipSelection {
@@ -134,6 +161,7 @@ data class ChipSelection(
         RecipeChip.Kind.USER, RecipeChip.Kind.COMMUNITY, RecipeChip.Kind.IMPORTED,
         RecipeChip.Kind.LIDL_COMMUNITY, RecipeChip.Kind.MEALIE, RecipeChip.Kind.TANDOOR -> isOrigin(chip)
         RecipeChip.Kind.QUICK -> quick
+        RecipeChip.Kind.VEGETARIAN -> vegetarian
         RecipeChip.Kind.CATEGORY -> category.isNotEmpty() && category == chip.category
     }
 
@@ -151,6 +179,7 @@ data class ChipSelection(
             RecipeChip.Kind.USER, RecipeChip.Kind.COMMUNITY, RecipeChip.Kind.IMPORTED,
             RecipeChip.Kind.LIDL_COMMUNITY, RecipeChip.Kind.MEALIE, RecipeChip.Kind.TANDOOR -> filters.withOrigin(if (filters.origin == chip) null else chip)
             RecipeChip.Kind.QUICK -> filters.copy(quick = !filters.quick)
+            RecipeChip.Kind.VEGETARIAN -> filters.copy(vegetarian = !filters.vegetarian)
             RecipeChip.Kind.CATEGORY -> filters.copy(category = if (filters.category == chip.category) "" else chip.category)
         }
     }
@@ -162,6 +191,8 @@ data class ChipSelection(
         source = origin?.filter?.source,
         maxMinutes = if (quick) RecipeChip.QUICK_MINUTES else 0,
         sources = if (origins.size > 1) origins.mapNotNullTo(LinkedHashSet()) { it.filter.source } else emptySet(),
+        author = author,
+        vegetarianOnly = vegetarian,
     )
 
     /** Les pastilles à montrer (celles de [RecipeChip.list]), la pastille d'origine allumée gardée. */

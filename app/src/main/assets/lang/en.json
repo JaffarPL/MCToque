@@ -522,7 +522,7 @@
   "Toque est à jour.": "Toque is up to date.",
   "Toque libère le moteur et lance l'appli Monsieur Cuisine d'origine, qui se synchronise avec les serveurs Lidl comme d'habitude.\n\nRevenez ensuite à Toque avec le bouton « Retour à Toque » affiché par-dessus (vous pouvez le déplacer) : les recettes seront importées automatiquement.": "Toque releases the motor and opens the stock Monsieur Cuisine app, which syncs with Lidl's servers as usual.\n\nThen come back to Toque with the “Back to Toque” button shown on top of it (you can drag it): the recipes will be imported automatically.",
   "Toque libère le moteur, rend l'accès à l'appli Monsieur Cuisine d'origine et passe en mode Démo. Toque ne s'ouvrira plus au démarrage du robot.": "Toque releases the motor, gives access back to the stock Monsieur Cuisine app and switches to Demo mode. Toque will no longer open when the robot starts.",
-  "Toque recalcule les quantités et les pesées, mais pas les temps, les vitesses ni les températures, ni les nombres écrits dans les étapes (œufs, cuillerées). Certaines recettes s'adaptent mal : vapeur (gardez au moins 500 g d'eau dans le bol), pâtes à pétrir, pâtisserie, cuissons longues. Surveillez la cuisson et le remplissage du bol.": "Toque recalculates the quantities and weighings, but not the times, speeds or temperatures, nor the numbers written in the steps (eggs, spoonfuls). Some recipes don't adapt well: steaming (keep at least 500 g of water in the bowl), kneaded doughs, baking, long cooking. Keep an eye on the cooking and on how full the bowl is.",
+  "Toque recalcule les quantités et les pesées, mais pas les temps, les vitesses ni les températures. Dans le texte des étapes, fiez-vous à la liste des ingrédients en cas de doute. Certaines recettes s'adaptent mal : vapeur (gardez au moins 500 g d'eau dans le bol), pâtes à pétrir, pâtisserie, cuissons longues. Surveillez la cuisson et le remplissage du bol.": "Toque recalculates the quantities and weighings, but not the times, speeds or temperatures. If the text of a step looks wrong, trust the ingredient list. Some recipes don't adapt well: steaming (keep at least 500 g of water in the bowl), kneaded doughs, baking, long cooking. Keep an eye on the cooking and on how full the bowl is.",
   "Toque télécharge lui-même les recettes officielles du Monsieur Cuisine connect sur monsieur-cuisine.com (sans compte).": "Toque downloads the official Monsieur Cuisine connect recipes from monsieur-cuisine.com itself (no account needed).",
   "Toque va la télécharger depuis GitHub, l'installer puis redémarrer (environ une minute). Le moteur reste arrêté pendant l'opération.": "Toque will download it from GitHub, install it and restart (about a minute). The motor stays stopped meanwhile.",
   "Toque va prendre le contrôle du moteur et de la chauffe à la place de l'appli d'origine.\n\nPremier essai : bol vide, couvercle fermé, à portée de l'interrupteur principal. Si quoi que ce soit semble anormal, coupez l'interrupteur.": "Toque will take control of the motor and heater instead of the stock app.\n\nFirst test: empty bowl, lid closed, within reach of the main switch. If anything seems wrong, switch it off.",
@@ -1338,7 +1338,7 @@
   "Toujours": "Always",
   "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "When an AI recipe is saved, its title and ingredients can be sent to %s to create a picture of the dish. Each picture is billed to your API key.",
   "Accueil": "Greeting",
-  "Prénom (ex. Dan)": "Name (e.g. Dan)",
+  "Prénom": "First name",
   "Prénom enregistré": "Greeting name saved",
   "Affiché sur l'écran d'accueil (« Bonjour, … »). Laissez vide pour masquer.": "Shown on the home screen (“Good morning, …”). Leave blank to hide.",
   "Activer le Wi-Fi": "Enable Wi-Fi",
@@ -1352,7 +1352,7 @@
   "Erreur Wi-Fi": "Wi-Fi error",
   "Wi-Fi déconnecté": "Wi-Fi disconnected",
   "Publier l'état vers Home Assistant (MQTT)": "Publish state to Home Assistant (MQTT)",
-  "Envoie l'état du robot (température, balance, cuisson, recette en cours) en lecture seule vers votre serveur MQTT. Rien ne peut commander le robot depuis MQTT.": "Sends robot state (temperature, scale, cooking, active recipe) read-only to your MQTT broker. Nothing can control the robot from MQTT.",
+  "Envoie l'état du robot (température, balance, cuisson, recette en cours) en lecture seule vers votre serveur MQTT. Rien ne peut commander le robot depuis MQTT. Le mot de passe n'est pas chiffré : gardez ce serveur sur votre réseau.": "Sends robot state (temperature, scale, cooking, active recipe) read-only to your MQTT broker. Nothing can control the robot from MQTT. The password is not encrypted: keep this server on your own network.",
   "Adresse du serveur MQTT": "MQTT broker host",
   "Utilisateur (optionnel)": "Username (optional)",
   "Mot de passe (optionnel)": "Password (optional)",
@@ -1449,5 +1449,7 @@
   "Code %d sur %d": "Code %d of %d",
   "Essuie-tout, pain…": "Kitchen roll, bread…",
   "Déjà dans la liste": "Already on the list",
-  "Ajouter": "Add"
+  "Ajouter": "Add",
+  "Par auteur": "By author",
+  "Auteurs": "Authors"
 }

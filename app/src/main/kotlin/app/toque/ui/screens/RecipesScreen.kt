@@ -352,23 +352,30 @@ class RecipesScreen(
         a.push(AiRequestScreen(a, query))
     }
 
+    /** Ce qui est choisi dans la fenêtre « Source » : un auteur, ou une ou plusieurs origines ; vide : rien. */
+    private fun sourceLabel(): String = selection.author.ifEmpty { selection.origins.joinToString(", ") { it.label } }
+
     private fun refreshSourceBtn() {
-        val on = selection.origins
-        sourceBtn.contentDescription = if (on.isEmpty()) tr("Source") else on.joinToString(", ") { it.label }
-        val active = on.isNotEmpty()
+        val label = sourceLabel()
+        sourceBtn.contentDescription = label.ifEmpty { tr("Source") }
+        val active = label.isNotEmpty()
         val r = 32f
         sourceBtn.background = if (active) Ui.pressable(Ui.round(Ui.ACCENT, r), r)
         else Ui.pressable(Ui.round(Ui.SURFACE2, r, Ui.STROKE, 1f), r)
         sourceBtn.color = if (active) Ui.ON_ACCENT else Ui.TEXT
     }
 
+    /** Une ligne de la fenêtre « Source » : son texte, si elle est cochée, et la sélection qu'un appui donne. */
+    private class SourceRow(val label: String, val isOn: () -> Boolean, val next: () -> ChipSelection)
+
     /**
      * Fenêtre « Source » (#190) : des coches tout de suite. Chaque appui sur une origine l'allume ou l'éteint
-     * et la liste suit ; « Terminé » ferme ; « Toutes » éteint tout et ferme.
+     * et la liste suit ; « Terminé » ferme ; « Toutes » éteint tout et ferme. Dessous, les auteurs de plusieurs
+     * recettes, un seul à la fois et sans origine.
      */
     private fun openSource(byKnob: Boolean) {
         a.hideKeyboard()
-        val choices = selection.sourceChoices(a.app.recipes.index)
+        val index = a.app.recipes.index
         val card = Ui.card(c, 28f, Ui.SURFACE2)
         card.setPadding(Ui.u(28), Ui.u(24), Ui.u(28), Ui.u(24))
         val head = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
@@ -376,34 +383,36 @@ class RecipesScreen(
         val done = Ui.button(c, tr("Terminé"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 56, textSize = 19f) { a.closeOverlay() }
         head.addView(done)
         card.addView(head, Ui.lp(b = 14))
-        // Lignes : « Toutes », puis les origines dans l'ordre des pastilles.
-        val options: List<RecipeChip> = listOf(RecipeChip.ALL) + choices
+        // Lignes : « Toutes », les origines dans l'ordre des pastilles, puis les auteurs (celui déjà choisi compris).
+        val options = ArrayList<SourceRow>()
+        options += SourceRow(RecipeChip.ALL.label, { sourceLabel().isEmpty() }) { selection.withOrigin(null) }
+        for (o in selection.sourceChoices(index)) options += SourceRow(o.label, { o in selection.origins }) { selection.toggleOrigin(o) }
+        val firstAuthor = options.size
+        val authors = index.authors(selection.category)
+        val chosen = selection.author.takeIf { it.isNotEmpty() && authors.none { a -> a.first == it } }
+        for ((name, n) in listOfNotNull(chosen?.let { it to 0 }) + authors)
+            options += SourceRow(if (n > 0) "$name ($n)" else name, { name == selection.author }) { selection.withAuthor(if (name == selection.author) "" else name) }
         val list = Ui.vertical(c)
         val scroll = ScrollView(c).apply { addView(list) }
         card.addView(scroll)
         val rows = ArrayList<View>()
         val paints = ArrayList<() -> Unit>()
-        fun isOn(opt: RecipeChip): Boolean =
-            if (opt == RecipeChip.ALL) selection.origins.isEmpty() else opt in selection.origins
-        fun choose(opt: RecipeChip) {
-            if (opt == RecipeChip.ALL) {
-                a.closeOverlay()
-                applySelection(selection.withOrigin(null))
-            } else {
-                applySelection(selection.toggleOrigin(opt))
-                for (p in paints) p()
-            }
+        fun choose(i: Int) {
+            if (i == 0) a.closeOverlay()
+            applySelection(options[i].next())
+            if (i > 0) for (p in paints) p()
         }
-        for (opt in options) {
+        for ((i, opt) in options.withIndex()) {
+            if (i == firstAuthor) list.addView(Ui.text(c, tr("Auteurs"), 17f, Ui.TEXT2, Ui.MEDIUM), Ui.lp(t = 6, b = 10))
             val row = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
             row.minimumHeight = Ui.u(64)
             row.setPadding(Ui.u(20), 0, Ui.u(20), 0)
-            val label = Ui.text(c, opt.label, 20f, Ui.TEXT, Ui.MEDIUM)
+            val label = Ui.ellipsize(Ui.text(c, opt.label, 20f, Ui.TEXT, Ui.MEDIUM))
             row.addView(label, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
             val check = Icon(c, Icon.Kind.CHECK, Ui.ACCENT_INK)
             row.addView(check, LinearLayout.LayoutParams(Ui.u(26), Ui.u(26)))
             val paint = {
-                val on = isOn(opt)
+                val on = opt.isOn()
                 row.background = Ui.pressable(Ui.round(if (on) Ui.ACCENT_DIM else Ui.SURFACE3, 32f), 32f)
                 label.setTextColor(if (on) Ui.ACCENT_INK else Ui.TEXT)
                 check.visibility = if (on) View.VISIBLE else View.INVISIBLE
@@ -411,16 +420,16 @@ class RecipesScreen(
             paint()
             paints += paint
             row.isClickable = true
-            row.setOnClickListener { choose(opt) }
+            row.setOnClickListener { choose(i) }
             list.addView(row, Ui.lp(b = 10))
             rows += row
         }
-        a.showOverlay(card, 440, spareMachineBar = true)
+        a.showOverlay(card, 480, spareMachineBar = true)
         fun reveal(i: Int) {
             val row = rows[i]
             row.post { row.requestRectangleOnScreen(android.graphics.Rect(0, 0, row.width, row.height), true) }
         }
-        val active = options.indexOfFirst { isOn(it) }.coerceAtLeast(0)
+        val active = options.indexOfFirst { it.isOn() }.coerceAtLeast(0)
         reveal(active)
         // Molette : les lignes, puis « Terminé ».
         val focus = KnobFocus(card, object : KnobFocus.Slots {
@@ -433,7 +442,7 @@ class RecipesScreen(
                     if (on) reveal(i)
                 } else KnobFocus.frame(done, on, 28f, lit = true)
             }
-            override fun activate(i: Int) = if (i < rows.size) choose(options[i]) else a.closeOverlay()
+            override fun activate(i: Int) = if (i < rows.size) choose(i) else a.closeOverlay()
         })
         a.overlayKnob = MainActivity.OverlayKnob({ focus.turn(it) }, { focus.press() })
         if (byKnob) focus.turn(0)
@@ -506,6 +515,12 @@ class RecipesScreen(
         chips.removeAllViews()
         chipViews.clear()
         visibleChipList.clear()
+        // Ce qui est choisi dans « Source », visible d'un coup d'œil et effaçable d'un appui (à la molette : par le bouton).
+        val source = sourceLabel()
+        if (source.isNotEmpty()) {
+            val clear = Ui.toggleChip(c, "$source ✕", true) { applySelection(selection.withOrigin(null)) }
+            chips.addView(clear, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
+        }
         for (ch in visibleChips()) {
             val v = Ui.toggleChip(c, ch.label, selection.isOn(ch)) { tapChip(ch) }
             chips.addView(v, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
@@ -890,10 +905,10 @@ class RecipesScreen(
         return sb.toString()
     }
 
-    /** « Perso », « Mealie », ou la langue (« DE ») d'une recette venue d'une autre langue. */
+    /** « Perso » (ou l'auteur d'une recette à soi qui en porte un), « Mealie », ou la langue (« DE ») d'une recette venue d'une autre langue. */
     private fun badgeOf(e: SearchIndex.Entry): String {
         val lang = e.language.substringBefore('-')
-        return if (e.source == RecipeSource.USER) tr("Perso")
+        return if (e.source == RecipeSource.USER) e.author.trim().let { if (it.length > 14) it.take(13).trim() + "…" else it }.ifEmpty { tr("Perso") }
         else if (e.source == RecipeSource.MEALIE) "Mealie"
         else if (e.source == RecipeSource.TANDOOR) "Tandoor"
         else if (e.source == RecipeSource.COMMUNITY && lang == I18n.code.substringBefore('-')) ""
