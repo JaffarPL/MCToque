@@ -1361,5 +1361,16 @@
   "Indiquez l'adresse du serveur MQTT": "Enter the MQTT broker host",
   "Connexion à %s…": "Connecting to %s…",
   "Connecté à %s": "Connected to %s",
-  "Pas de connexion : %s. Nouvel essai dans %d s.": "No connection: %s. Retrying in %d s."
+  "Pas de connexion : %s. Nouvel essai dans %d s.": "No connection: %s. Retrying in %d s.",
+  "Étape en cours": "Step still running",
+  "Le programme est encore en cours. Passer quand même à l'étape suivante ?": "This machine step is still running. Skip to the next step anyway?",
+  "Étape non lancée": "Step not run yet",
+  "Vous n'avez pas encore lancé « %s ». Passer quand même ?": "You haven't run “%s” yet. Skip to the next step anyway?",
+  "Pesée non effectuée": "Ingredient not weighed yet",
+  "La balance indique %d g (attendu : %d g). Passer quand même ?": "The scale reads %d g (target: %d g). Skip to the next step anyway?",
+  "Passer": "Skip",
+  "Prévenir avant de passer une étape non terminée": "Warn before skipping an unfinished step",
+  "Demande confirmation sur « Suivant » si l'étape machine n'a pas encore tourné ou si l'ingrédient n'a pas encore été pesé.": "Asks before advancing on Next if the machine step hasn't run yet or the ingredient hasn't been weighed.",
+  "Confirmer les réglages importés avant de lancer": "Confirm imported settings before running",
+  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée. Les contrôles de sécurité du robot restent toujours actifs.": "Shows “I've checked this setting” before each imported machine step. Built-in robot safety checks always remain active."
 }

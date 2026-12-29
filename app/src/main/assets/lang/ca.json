@@ -1361,5 +1361,16 @@
   "Indiquez l'adresse du serveur MQTT": "Indiqueu l'adreça del servidor MQTT",
   "Connexion à %s…": "Connectant a %s…",
   "Connecté à %s": "Connectat a %s",
-  "Pas de connexion : %s. Nouvel essai dans %d s.": "Sense connexió: %s. Nou intent en %d s."
+  "Pas de connexion : %s. Nouvel essai dans %d s.": "Sense connexió: %s. Nou intent en %d s.",
+  "Étape en cours": "Pas en curs",
+  "Le programme est encore en cours. Passer quand même à l'étape suivante ?": "El programa encara està en curs. Saltar igualment?",
+  "Étape non lancée": "Pas no executat",
+  "Vous n'avez pas encore lancé « %s ». Passer quand même ?": "Encara no heu executat « %s ». Saltar igualment?",
+  "Pesée non effectuée": "Ingredient sense pesar",
+  "La balance indique %d g (attendu : %d g). Passer quand même ?": "La bàscula marca %d g (esperat: %d g). Saltar igualment?",
+  "Passer": "Saltar",
+  "Prévenir avant de passer une étape non terminée": "Avisar abans de saltar un pas incomplet",
+  "Demande confirmation sur « Suivant » si l'étape machine n'a pas encore tourné ou si l'ingrédient n'a pas encore été pesé.": "Demana confirmació abans d'avançar si el pas no s'ha completat.",
+  "Confirmer les réglages importés avant de lancer": "Confirmar ajustos importats abans d'executar",
+  "Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée. Les contrôles de sécurité du robot restent toujours actifs.": "Mostra la confirmació abans de cada pas importat. La seguretat sempre resta activa."
 }
