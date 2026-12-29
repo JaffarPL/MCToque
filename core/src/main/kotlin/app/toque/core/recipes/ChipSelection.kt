@@ -77,24 +77,52 @@ data class ChipSelection(
     /** Aucun filtre ni vue : « Toutes ». */
     val isAll: Boolean get() = usage == null && !hasFilters
 
-    val origin: RecipeChip? get() = when {
-        user -> RecipeChip.USER
-        community -> RecipeChip.COMMUNITY
-        lidlCommunity -> RecipeChip.LIDL_COMMUNITY
-        official -> RecipeChip.IMPORTED
-        mealie -> RecipeChip.MEALIE
-        tandoor -> RecipeChip.TANDOOR
-        else -> null
+    /** Origines allumées, dans l'ordre de [ORIGINS] ; plusieurs seulement par la fenêtre « Source » du robot (#190). */
+    val origins: Set<RecipeChip> get() = ORIGINS.filterTo(LinkedHashSet()) { isOrigin(it) }
+
+    /** L'origine allumée quand il n'y en a qu'une ; null : aucune, ou plusieurs ([origins]). */
+    val origin: RecipeChip? get() = origins.singleOrNull()
+
+    private fun isOrigin(chip: RecipeChip): Boolean = when (chip.kind) {
+        RecipeChip.Kind.USER -> user
+        RecipeChip.Kind.COMMUNITY -> community
+        RecipeChip.Kind.LIDL_COMMUNITY -> lidlCommunity
+        RecipeChip.Kind.IMPORTED -> official
+        RecipeChip.Kind.MEALIE -> mealie
+        RecipeChip.Kind.TANDOOR -> tandoor
+        else -> false
     }
 
-    val hasFilters: Boolean get() = category.isNotEmpty() || quick || favorites || origin != null
+    val hasFilters: Boolean get() = category.isNotEmpty() || quick || favorites || origins.isNotEmpty()
 
     /** Changer de source conserve la catégorie, les favoris et la durée. */
-    fun withOrigin(chip: RecipeChip?) = copy(
-        user = chip == RecipeChip.USER, community = chip == RecipeChip.COMMUNITY,
-        lidlCommunity = chip == RecipeChip.LIDL_COMMUNITY, official = chip == RecipeChip.IMPORTED,
-        mealie = chip == RecipeChip.MEALIE, tandoor = chip == RecipeChip.TANDOOR,
+    fun withOrigin(chip: RecipeChip?) = withOrigins(listOfNotNull(chip))
+
+    /** Exactement ces origines (aucune : toutes les recettes) ; catégorie, favoris et durée restent. */
+    fun withOrigins(chips: Collection<RecipeChip>) = copy(
+        user = RecipeChip.USER in chips, community = RecipeChip.COMMUNITY in chips,
+        lidlCommunity = RecipeChip.LIDL_COMMUNITY in chips, official = RecipeChip.IMPORTED in chips,
+        mealie = RecipeChip.MEALIE in chips, tandoor = RecipeChip.TANDOOR in chips,
     )
+
+    /** Allume ou éteint une origine en gardant les autres (choix de plusieurs sources) ; quitte une vue par les cuissons. */
+    fun toggleOrigin(chip: RecipeChip): ChipSelection {
+        val filters = if (usage != null) ChipSelection() else this
+        val now = filters.origins
+        return filters.withOrigins(if (chip in now) now - chip else now + chip)
+    }
+
+    /**
+     * Les origines que la fenêtre « Source » propose, dans l'ordre des pastilles : celles du catalogue et
+     * celles allumées (pour pouvoir les éteindre). Les recettes Lidl officielles dès qu'une autre origine
+     * existe, pour pouvoir les combiner ; seules, elles ne sont pas un choix.
+     */
+    fun sourceChoices(index: SearchIndex): List<RecipeChip> {
+        val present = index.entries.mapTo(HashSet()) { it.source }
+        val inCatalog = ORIGINS.filter { it.filter.source in present }
+        val lidlUseful = inCatalog.any { it != RecipeChip.IMPORTED }
+        return ORIGINS.filter { (it in inCatalog && (it != RecipeChip.IMPORTED || lidlUseful)) || isOrigin(it) }
+    }
 
     val byUsage: Boolean get() = usage != null
 
@@ -104,7 +132,7 @@ data class ChipSelection(
         RecipeChip.Kind.RECENT, RecipeChip.Kind.FREQUENT -> usage == chip.kind
         RecipeChip.Kind.FAVORITES -> favorites
         RecipeChip.Kind.USER, RecipeChip.Kind.COMMUNITY, RecipeChip.Kind.IMPORTED,
-        RecipeChip.Kind.LIDL_COMMUNITY, RecipeChip.Kind.MEALIE, RecipeChip.Kind.TANDOOR -> origin == chip
+        RecipeChip.Kind.LIDL_COMMUNITY, RecipeChip.Kind.MEALIE, RecipeChip.Kind.TANDOOR -> isOrigin(chip)
         RecipeChip.Kind.QUICK -> quick
         RecipeChip.Kind.CATEGORY -> category.isNotEmpty() && category == chip.category
     }
@@ -133,6 +161,7 @@ data class ChipSelection(
         favoritesOnly = favorites,
         source = origin?.filter?.source,
         maxMinutes = if (quick) RecipeChip.QUICK_MINUTES else 0,
+        sources = if (origins.size > 1) origins.mapNotNullTo(LinkedHashSet()) { it.filter.source } else emptySet(),
     )
 
     /** Les pastilles à montrer (celles de [RecipeChip.list]), la pastille d'origine allumée gardée. */
@@ -162,6 +191,10 @@ data class ChipSelection(
     }
 
     companion object {
+        /** Les origines, dans l'ordre des pastilles et de la fenêtre « Source » ([RecipeChip.list]). */
+        val ORIGINS: List<RecipeChip> = listOf(RecipeChip.USER, RecipeChip.COMMUNITY, RecipeChip.LIDL_COMMUNITY,
+            RecipeChip.IMPORTED, RecipeChip.MEALIE, RecipeChip.TANDOOR)
+
         /** La sélection d'une seule pastille (celle du téléphone, ou d'un raccourci de l'accueil). */
         fun of(chip: RecipeChip): ChipSelection = ChipSelection().tap(chip)
     }

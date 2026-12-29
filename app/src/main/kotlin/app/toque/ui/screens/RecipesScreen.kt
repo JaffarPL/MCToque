@@ -349,35 +349,65 @@ class RecipesScreen(
     }
 
     private fun refreshSourceBtn() {
-        sourceBtn.contentDescription = selection.origin?.label ?: tr("Source")
-        val active = selection.origin != null
+        val on = selection.origins
+        sourceBtn.contentDescription = if (on.isEmpty()) tr("Source") else on.joinToString(", ") { it.label }
+        val active = on.isNotEmpty()
         val r = 32f
         sourceBtn.background = if (active) Ui.pressable(Ui.round(Ui.ACCENT, r), r)
         else Ui.pressable(Ui.round(Ui.SURFACE2, r, Ui.STROKE, 1f), r)
         sourceBtn.color = if (active) Ui.ON_ACCENT else Ui.TEXT
     }
 
+    /**
+     * Fenêtre « Source » (#190) : des coches tout de suite. Chaque appui sur une origine l'allume ou l'éteint
+     * et la liste suit ; « Terminé » ferme ; « Toutes » éteint tout et ferme.
+     */
     private fun openSource(byKnob: Boolean) {
         a.hideKeyboard()
+        val choices = selection.sourceChoices(a.app.recipes.index)
         val card = Ui.card(c, 28f, Ui.SURFACE2)
         card.setPadding(Ui.u(28), Ui.u(24), Ui.u(28), Ui.u(24))
-        card.addView(Ui.text(c, tr("Source"), 24f, Ui.TEXT, Ui.MEDIUM), Ui.lp(b = 14))
-        val options = listOf(RecipeChip.ALL) + selection.chips(a.app.recipes.index).filter { it.filter.source != null }
-        val active = options.indexOf(selection.origin ?: RecipeChip.ALL).coerceAtLeast(0)
+        val head = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
+        head.addView(Ui.text(c, tr("Source"), 24f, Ui.TEXT, Ui.MEDIUM), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        val done = Ui.button(c, tr("Terminé"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 56, textSize = 19f) { a.closeOverlay() }
+        head.addView(done)
+        card.addView(head, Ui.lp(b = 14))
+        // Lignes : « Toutes », puis les origines dans l'ordre des pastilles.
+        val options: List<RecipeChip> = listOf(RecipeChip.ALL) + choices
         val list = Ui.vertical(c)
         val scroll = ScrollView(c).apply { addView(list) }
         card.addView(scroll)
         val rows = ArrayList<View>()
-        for ((idx, opt) in options.withIndex()) {
+        val paints = ArrayList<() -> Unit>()
+        fun isOn(opt: RecipeChip): Boolean =
+            if (opt == RecipeChip.ALL) selection.origins.isEmpty() else opt in selection.origins
+        fun choose(opt: RecipeChip) {
+            if (opt == RecipeChip.ALL) {
+                a.closeOverlay()
+                applySelection(selection.withOrigin(null))
+            } else {
+                applySelection(selection.toggleOrigin(opt))
+                for (p in paints) p()
+            }
+        }
+        for (opt in options) {
             val row = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
             row.minimumHeight = Ui.u(64)
             row.setPadding(Ui.u(20), 0, Ui.u(20), 0)
-            val on = idx == active
-            row.background = Ui.pressable(Ui.round(if (on) Ui.ACCENT_DIM else Ui.SURFACE3, 32f), 32f)
-            row.addView(Ui.text(c, opt.label, 20f, if (on) Ui.ACCENT_INK else Ui.TEXT, Ui.MEDIUM), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-            if (on) row.addView(Icon(c, Icon.Kind.CHECK, Ui.ACCENT_INK), LinearLayout.LayoutParams(Ui.u(26), Ui.u(26)))
+            val label = Ui.text(c, opt.label, 20f, Ui.TEXT, Ui.MEDIUM)
+            row.addView(label, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+            val check = Icon(c, Icon.Kind.CHECK, Ui.ACCENT_INK)
+            row.addView(check, LinearLayout.LayoutParams(Ui.u(26), Ui.u(26)))
+            val paint = {
+                val on = isOn(opt)
+                row.background = Ui.pressable(Ui.round(if (on) Ui.ACCENT_DIM else Ui.SURFACE3, 32f), 32f)
+                label.setTextColor(if (on) Ui.ACCENT_INK else Ui.TEXT)
+                check.visibility = if (on) View.VISIBLE else View.INVISIBLE
+            }
+            paint()
+            paints += paint
             row.isClickable = true
-            row.setOnClickListener { chooseSource(opt) }
+            row.setOnClickListener { choose(opt) }
             list.addView(row, Ui.lp(b = 10))
             rows += row
         }
@@ -386,28 +416,27 @@ class RecipesScreen(
             val row = rows[i]
             row.post { row.requestRectangleOnScreen(android.graphics.Rect(0, 0, row.width, row.height), true) }
         }
+        val active = options.indexOfFirst { isOn(it) }.coerceAtLeast(0)
         reveal(active)
+        // Molette : les lignes, puis « Terminé ».
         val focus = KnobFocus(card, object : KnobFocus.Slots {
-            override val size: Int get() = rows.size
+            override val size: Int get() = rows.size + 1
             override fun start(): Int = active
-            override fun usable(i: Int): Boolean = i in rows.indices
+            override fun usable(i: Int): Boolean = i in 0 until size
             override fun mark(i: Int, on: Boolean) {
-                KnobFocus.frame(rows[i], on, 32f)
-                if (on) reveal(i)
+                if (i < rows.size) {
+                    KnobFocus.frame(rows[i], on, 32f)
+                    if (on) reveal(i)
+                } else KnobFocus.frame(done, on, 28f, lit = true)
             }
-            override fun activate(i: Int) = chooseSource(options[i])
+            override fun activate(i: Int) = if (i < rows.size) choose(options[i]) else a.closeOverlay()
         })
         a.overlayKnob = MainActivity.OverlayKnob({ focus.turn(it) }, { focus.press() })
         if (byKnob) focus.turn(0)
     }
 
-    private fun chooseSource(opt: RecipeChip) {
-        a.closeOverlay()
-        selection = when (opt) {
-            RecipeChip.ALL -> selection.withOrigin(null)
-            selection.origin -> selection
-            else -> selection.tap(opt)
-        }
+    private fun applySelection(next: ChipSelection) {
+        selection = next
         keep()
         refreshSourceBtn()
         buildChips()
