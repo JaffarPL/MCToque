@@ -1350,5 +1350,16 @@
   "Activé · en attente de réseau": "Увімкнено · очікування мережі",
   "Appuyez sur « Reconnecter le Wi-Fi » ou ouvrez les réglages Android.": "Натисніть «Перепідключити Wi-Fi» або відкрийте налаштування Android.",
   "Erreur Wi-Fi": "Помилка Wi-Fi",
-  "Wi-Fi déconnecté": "Wi-Fi відключено"
+  "Wi-Fi déconnecté": "Wi-Fi відключено",
+  "Publier l'état vers Home Assistant (MQTT)": "Публікувати стан у Home Assistant (MQTT)",
+  "Envoie l'état du robot (température, balance, cuisson, recette en cours) en lecture seule vers votre serveur MQTT. Rien ne peut commander le robot depuis MQTT.": "Надсилає стан робота (температура, ваги, приготування, активний рецепт) лише для читання на ваш сервер MQTT. Ніщо не може керувати роботом через MQTT.",
+  "Adresse du serveur MQTT": "Адреса сервера MQTT",
+  "Utilisateur (optionnel)": "Користувач (необов'язково)",
+  "Mot de passe (optionnel)": "Пароль (необов'язково)",
+  "Préfixe MQTT (ex. toque)": "Префікс MQTT (напр. toque)",
+  "Réglages MQTT enregistrés": "Налаштування MQTT збережено",
+  "Indiquez l'adresse du serveur MQTT": "Вкажіть адресу сервера MQTT",
+  "Connexion à %s…": "Підключення до %s…",
+  "Connecté à %s": "Підключено до %s",
+  "Pas de connexion : %s. Nouvel essai dans %d s.": "Немає з'єднання: %s. Повторна спроба через %d с."
 }

@@ -1350,5 +1350,16 @@
   "Activé · en attente de réseau": "Aktiv · warte auf Netzwerk",
   "Appuyez sur « Reconnecter le Wi-Fi » ou ouvrez les réglages Android.": "Tippen Sie auf „WLAN neu verbinden“ oder öffnen Sie die Android-Einstellungen.",
   "Erreur Wi-Fi": "WLAN-Fehler",
-  "Wi-Fi déconnecté": "WLAN getrennt"
+  "Wi-Fi déconnecté": "WLAN getrennt",
+  "Publier l'état vers Home Assistant (MQTT)": "Status an Home Assistant senden (MQTT)",
+  "Envoie l'état du robot (température, balance, cuisson, recette en cours) en lecture seule vers votre serveur MQTT. Rien ne peut commander le robot depuis MQTT.": "Sendet den Zustand des Geräts (Temperatur, Waage, Garvorgang, aktives Rezept) nur lesend an Ihren MQTT-Broker. Über MQTT kann das Gerät nicht gesteuert werden.",
+  "Adresse du serveur MQTT": "Adresse des MQTT-Servers",
+  "Utilisateur (optionnel)": "Benutzername (optional)",
+  "Mot de passe (optionnel)": "Passwort (optional)",
+  "Préfixe MQTT (ex. toque)": "MQTT-Präfix (z. B. toque)",
+  "Réglages MQTT enregistrés": "MQTT-Einstellungen gespeichert",
+  "Indiquez l'adresse du serveur MQTT": "Geben Sie die Adresse des MQTT-Servers ein",
+  "Connexion à %s…": "Verbindung zu %s…",
+  "Connecté à %s": "Verbunden mit %s",
+  "Pas de connexion : %s. Nouvel essai dans %d s.": "Keine Verbindung: %s. Neuer Versuch in %d s."
 }

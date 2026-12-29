@@ -1350,5 +1350,16 @@
   "Activé · en attente de réseau": "Włączono · oczekiwanie na sieć",
   "Appuyez sur « Reconnecter le Wi-Fi » ou ouvrez les réglages Android.": "Kliknij „Połącz ponownie Wi-Fi” lub otwórz ustawienia Androida.",
   "Erreur Wi-Fi": "Błąd Wi-Fi",
-  "Wi-Fi déconnecté": "Wi-Fi rozłączone"
+  "Wi-Fi déconnecté": "Wi-Fi rozłączone",
+  "Publier l'état vers Home Assistant (MQTT)": "Publikuj stan do Home Assistant (MQTT)",
+  "Envoie l'état du robot (température, balance, cuisson, recette en cours) en lecture seule vers votre serveur MQTT. Rien ne peut commander le robot depuis MQTT.": "Wysyła stan robota (temperatura, waga, gotowanie, aktywny przepis) tylko do odczytu na serwer MQTT. Nic nie może sterować robotem przez MQTT.",
+  "Adresse du serveur MQTT": "Adres serwera MQTT",
+  "Utilisateur (optionnel)": "Użytkownik (opcjonalnie)",
+  "Mot de passe (optionnel)": "Hasło (opcjonalnie)",
+  "Préfixe MQTT (ex. toque)": "Prefiks MQTT (np. toque)",
+  "Réglages MQTT enregistrés": "Zapisano ustawienia MQTT",
+  "Indiquez l'adresse du serveur MQTT": "Podaj adres serwera MQTT",
+  "Connexion à %s…": "Łączenie z %s…",
+  "Connecté à %s": "Połączono z %s",
+  "Pas de connexion : %s. Nouvel essai dans %d s.": "Brak połączenia: %s. Ponowna próba za %d s."
 }
