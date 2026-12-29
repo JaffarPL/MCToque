@@ -171,4 +171,75 @@ class PortionsTest {
         assertEquals("10-15 min avec 400 g", Portions.scaleText("10-15 min avec 200 g", 2.0, "fr"))
         assertEquals(null, Portions.scaleQty("env. - 200", "g", 2.0, "fr"))
     }
+
+    @Test fun stepTextScalesEggsCulinaryUnitsAndFractionsAcrossRecipes() {
+        val pancakes = Recipe(
+            id = "pancakes", title = "Pancakes", servings = 10, language = "en",
+            ingredients = listOf(IngredientGroup("", listOf(
+                Ingredient("400", "g", "plain flour"),
+                Ingredient("4", "", "large free-range eggs"),
+                Ingredient("600", "ml", "milk"),
+                Ingredient("2", "tbsp", "caster sugar"),
+                Ingredient("1", "tsp", "baking powder"),
+                Ingredient("1", "pinch", "salt"),
+            ))),
+            steps = listOf(
+                Step("Add 400 g flour, 4 eggs, 2 tbsp sugar, 1 tsp baking powder and 1 pinch salt.", weigh = Weigh("flour", 400)),
+                Step("Pour in 600 ml milk and beat on speed 4 for 20 sec. Cook 2-3 minutes in a 24 cm pan."),
+            ),
+        )
+        val half = pancakes.forServings(5)
+        assertEquals("2", half.allIngredients[1].qty)
+        assertEquals("Add 200 g flour, 2 eggs, 1 tbsp sugar, ½ tsp baking powder and ½ pinch salt.", half.steps[0].text)
+        assertEquals("Pour in 300 ml milk and beat on speed 4 for 20 sec. Cook 2-3 minutes in a 24 cm pan.", half.steps[1].text)
+    }
+
+    @Test fun countedIngredientsInStepsRespectSafetyGuardsAndLanguages() {
+        val curry = Recipe(
+            id = "curry", title = "Curry", servings = 4, language = "en",
+            ingredients = listOf(IngredientGroup("", listOf(
+                Ingredient("2", "", "red onions"),
+                Ingredient("2", "cloves", "garlic"),
+                Ingredient("1", "tin", "chopped tomatoes"),
+                Ingredient("1/2", "l", "vegetable stock"),
+            ))),
+            steps = listOf(
+                Step("Step 2: cut the 2 onions into 4 pieces and crush 2 cloves of garlic."),
+                Step("Add 1 tin tomatoes and 1/2 l stock. Simmer 20 min at 100 °C."),
+            ),
+        )
+        val half = curry.forServings(2)
+        assertEquals("Step 2: cut the 1 onion into 4 pieces and crush 1 clove of garlic.", half.steps[0].text)
+        assertEquals("Add ½ tin tomatoes and 0.25 l stock. Simmer 20 min at 100 °C.", half.steps[1].text)
+
+        val fr = Recipe(
+            id = "fr-test", title = "Quiche", servings = 4, language = "fr",
+            ingredients = listOf(IngredientGroup("", listOf(
+                Ingredient("4", "", "œufs"),
+                Ingredient("2", "", "gousses d'ail"),
+                Ingredient("2", "c. à s.", "crème"),
+            ))),
+            steps = listOf(
+                Step("Ajouter 4 œufs, 2 gousses d'ail et 2 c. à s. de crème. Cuire 20 min à 180 °C."),
+            ),
+        )
+        assertEquals(
+            "Ajouter 2 œufs, 1 gousse d'ail et 1 c. à s. de crème. Cuire 20 min à 180 °C.",
+            fr.forServings(2).steps[0].text,
+        )
+        // German EL / TL are case-sensitive so Spanish 'el' is never touched.
+        assertEquals("1 EL Öl, 2 el tomate", Portions.scaleText("2 EL Öl, 2 el tomate", 0.5, "de"))
+        // Compact mixed fractions (2½ tbsp) and modified culinary units (2 big pinches, 2 heaped tbsp).
+        assertEquals("Melt 1 ½ tbsp butter and add 1 big pinch of vanilla and 1 heaped tbsp sugar.",
+            Portions.scaleText("Melt 2½ tbsp butter and add 2 big pinches of vanilla and 2 heaped tbsp sugar.", 0.5, "en"))
+    }
+
+    /** Une fourchette de cuillerées ou d'ingrédients comptés : les deux bornes suivent, comme pour les poids. */
+    @Test fun rangesOfSpoonsAndCountedIngredientsAreScaled() {
+        assertEquals("Ajouter 2-4 c. à s. d'huile.", Portions.scaleText("Ajouter 1-2 c. à s. d'huile.", 2.0, "fr"))
+        assertEquals("2–4 EL Öl", Portions.scaleText("1–2 EL Öl", 2.0, "de"))
+        val eggs = listOf(Ingredient("2-3", "", "œufs"))
+        assertEquals("Ajouter 4-6 œufs et mixer 10-15 min.", Portions.scaleText("Ajouter 2-3 œufs et mixer 10-15 min.", 2.0, "fr", eggs))
+        assertEquals("Cuire 2-3 min les 4 œufs.", Portions.scaleText("Cuire 2-3 min les 2 œufs.", 2.0, "fr", eggs))
+    }
 }
