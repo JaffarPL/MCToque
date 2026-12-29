@@ -241,6 +241,18 @@ class PortionsTest {
         val eggs = listOf(Ingredient("2-3", "", "œufs"))
         assertEquals("Ajouter 4-6 œufs et mixer 10-15 min.", Portions.scaleText("Ajouter 2-3 œufs et mixer 10-15 min.", 2.0, "fr", eggs))
         assertEquals("Cuire 2-3 min les 4 œufs.", Portions.scaleText("Cuire 2-3 min les 2 œufs.", 2.0, "fr", eggs))
+        // Un mot à la place du tiret.
+        assertEquals("Garder 160 à 200 g d'eau, 15 à 20 minutes.", Portions.scaleText("Garder 80 à 100 g d'eau, 15 à 20 minutes.", 2.0, "fr", eggs))
+        assertEquals("Ajouter 4 ou 6 œufs.", Portions.scaleText("Ajouter 2 ou 3 œufs.", 2.0, "fr", eggs))
+        assertEquals("4 bis 6 Eier und 2 bis 4 EL Öl, 5 bis 10 Minuten", Portions.scaleText("2 bis 3 Eier und 1 bis 2 EL Öl, 5 bis 10 Minuten", 2.0, "de", listOf(Ingredient("3", "", "Eier"))))
+        assertEquals("Añadir 4 o 6 dientes de ajo y pulsar 3 o 4 veces.", Portions.scaleText("Añadir 2 o 3 dientes de ajo y pulsar 3 o 4 veces.", 2.0, "es", listOf(Ingredient("3", "", "dientes de ajo"))))
+        assertEquals("Add 4 to 6 eggs.", Portions.scaleText("Add 2 to 3 eggs.", 2.0, "en", listOf(Ingredient("3", "", "eggs"))))
+        // « 1 et demi » écrit en deux morceaux : tout ou rien.
+        assertEquals("Añadir 1 y ½ cucharadas de sal.", Portions.scaleText("Añadir 1 y ½ cucharadas de sal.", 2.0, "es"))
+        assertEquals("Ajouter 3 cuillères à soupe d'huile.", Portions.scaleText("Ajouter 1 ½ cuillère à soupe d'huile.", 2.0, "fr"))
+        // Un réglage n'ouvre pas de fourchette.
+        assertEquals("Auf Stufe 4 bis 400 g Mehl zugeben.", Portions.scaleText("Auf Stufe 4 bis 200 g Mehl zugeben.", 2.0, "de"))
+        assertEquals("Cortar en 4 o 6 trozos las 12 alcachofas.", Portions.scaleText("Cortar en 4 o 6 trozos las 6 alcachofas.", 2.0, "es", listOf(Ingredient("6", "", "alcachofas"))))
     }
 
     /** Un temps, une vitesse, un nombre de fois ou de parts ne suit jamais les portions, même à côté de l'ingrédient. */

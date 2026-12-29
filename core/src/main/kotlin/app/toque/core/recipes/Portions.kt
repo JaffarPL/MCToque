@@ -111,7 +111,7 @@ object Portions {
             val (low, dash, high, unit) = m.destructured
             val u = METRIC[unit.lowercase()] ?: return@replace m.value
             // « 150–200 g » : les deux bornes ; un nombre qui n'est pas plus petit (« n° 900-200 g ») n'en est pas une.
-            val from = if (low.isEmpty()) "" else if (ascending(low, high)) scaleMass(low, u, f, language) + dash else low + dash
+            val from = if (low.isEmpty()) "" else if (isRange(text, m, low, high)) scaleMass(low, u, f, language) + dash else low + dash
             from + scaleMass(high, u, f, language) + m.value.substring(low.length + dash.length + high.length)
         }
         val afterCulinary = scaleCulinaryText(afterMetric, f, language)
@@ -124,21 +124,30 @@ object Portions {
         return glyphs(roundCount(n * f, pieces = pieces), separator(written, language))
     }
 
-    /** La borne basse d'une fourchette et son tiret (« 2-3 œufs ») ; un nombre qui n'est pas plus petit n'en est pas une. */
-    private fun scaleLow(low: String, dash: String, high: String, pieces: Boolean, f: Double, language: String): String =
-        (if (low.isNotEmpty() && ascending(low, high)) scaleCountNum(low, pieces, f, language) else low) + dash
+    /** [low] ouvre une fourchette : plus petit que [high], et pas un réglage ou un rang (« Stufe 4 bis 200 g »). */
+    private fun isRange(text: String, m: MatchResult, low: String, high: String): Boolean =
+        ascending(low, high) && !precededByNonIngredient(text, m.range.first)
 
-    private fun scaleCulinaryText(text: String, f: Double, language: String): String {
-        fun replaceMatch(m: MatchResult): String {
+    /** La borne basse d'une fourchette et ce qui la suit (« 2-3 œufs ») ; un nombre qui n'en ouvre pas une reste. */
+    private fun scaleLow(text: String, m: MatchResult, low: String, dash: String, high: String, pieces: Boolean, f: Double, language: String): String =
+        (if (low.isNotEmpty() && isRange(text, m, low, high)) scaleCountNum(low, pieces, f, language) else low) + dash
+
+    /** « 1 y ½ cucharadas » : un nombre écrit en deux morceaux ; en changer un seul le fausserait, il reste tel quel. */
+    private fun splitNumber(text: String, start: Int, qty: String): Boolean =
+        qty.any { it == '/' || it in "½¼¾⅓⅔" } && SPLIT_NUMBER.containsMatchIn(text.substring(maxOf(0, start - 12), start))
+
+    private fun scaleCulinaryText(source: String, f: Double, language: String): String {
+        fun replaceMatch(text: String, m: MatchResult): String {
             val (low, dash, qtyStr, gap, unit) = m.destructured
             val fromVal = QuantityLinks.parse(qtyStr) ?: return m.value
+            if (low.isEmpty() && splitNumber(text, m.range.first, qtyStr)) return m.value
             val scaled = scaleCountNum(qtyStr, false, f, language)
             val toVal = QuantityLinks.parse(scaled) ?: fromVal
             val agreedUnit = agreePhrase(unit, fromVal, toVal, language)
-            return scaleLow(low, dash, qtyStr, false, f, language) + scaled + gap + agreedUnit
+            return scaleLow(text, m, low, dash, qtyStr, false, f, language) + scaled + gap + agreedUnit
         }
-        val step1 = CULINARY_CI.replace(text, ::replaceMatch)
-        return CULINARY_CS.replace(step1, ::replaceMatch)
+        val step1 = CULINARY_CI.replace(source) { replaceMatch(source, it) }
+        return CULINARY_CS.replace(step1) { replaceMatch(step1, it) }
     }
 
     /**
@@ -185,7 +194,7 @@ object Portions {
             if (m.range.first < cursor) continue
             val (low, dash, qtyStr) = m.destructured
             val qtyVal = QuantityLinks.parse(qtyStr) ?: continue
-            if (qtyVal <= 0.0) continue
+            if (qtyVal <= 0.0 || splitNumber(text, m.range.first, qtyStr)) continue
 
             // Ignore un nombre précédé de « step », « speed », « vitesse », « n° », etc.
             if (precededByNonIngredient(text, m.range.first)) continue
@@ -240,7 +249,7 @@ object Portions {
 
             val number = scaleCountNum(qtyStr, matched.pieces, f, language)
             val toVal = QuantityLinks.parse(number) ?: qtyVal
-            val scaled = scaleLow(low, dash, qtyStr, matched.pieces, f, language) + number
+            val scaled = scaleLow(text, m, low, dash, qtyStr, matched.pieces, f, language) + number
 
             // Accorde le mot d'unité (ex. « cloves » → « clove ») ou le nom principal (ex. « eggs » → « egg »).
             val targetIdx = if (unitTokenIdx >= 0) unitTokenIdx else if (!prepBeforeNoun) nounTokenIdx else -1
@@ -400,11 +409,13 @@ object Portions {
         return a < b
     }
 
+    private val SPLIT_NUMBER = Regex("\\d\\s+(?:et|and|und|y|e|i|і|z)\\s+$", RegexOption.IGNORE_CASE)
     private val THOUSANDS = Regex("\\d[ \\u00A0\\u202F]\\d{3}")
     private const val NUMBER = "\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3})+|\\d+(?:[.,]\\d+)?"
     private const val FRAC = "\\d+\\s*[½¼¾⅓⅔]|\\d+\\s*/\\s*\\d+|[½¼¾⅓⅔]"
     private const val QTY_PAT = "$FRAC|$NUMBER"
-    private const val DASH = "\\s?[-–]\\s?"
+    /** Ce qui relie deux bornes : un tiret, ou un mot (« 80 à 100 g », « 2 bis 3 Eier », « 2 o 3 dientes »). */
+    private const val DASH = "\\s?[-–]\\s?|\\s+(?:à|ou|bis|oder|to|or|a|o|u|do|lub|до|або|чи)\\s+"
     /** « 2–3 », « 150 - 200 ». */
     private val RANGE = Regex("([^-–]+?)($DASH)([^-–]+)")
     /** Une quantité, ou les deux bornes d'une fourchette (groupes : borne basse, tiret, quantité). */
@@ -467,7 +478,7 @@ object Portions {
         "step étape schritt paso pas passo krok stage",
         "speed vitesse stufe geschwindigkeit velocidad velocitat velocità velocidade vel prędkość prędkości obroty turbo",
         "level niveau nivel nivell livello nível poziom no n nr number numero número número setting mode program programme programm programa programma",
-        "temperature température temperatur temperatura bis",
+        "temperature température temperatur temperatura",
     )
     /** « 1 œuf à la fois » : un geste, pas une quantité. */
     private val AT_A_TIME = Regex("^[^.;:!?\\n]{0,30}?(?:à la fois|at a time|auf einmal|a la vez|alla volta|de cada vez|cada vegada|na raz|за раз)", RegexOption.IGNORE_CASE)
