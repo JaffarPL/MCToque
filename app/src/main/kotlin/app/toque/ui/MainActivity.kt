@@ -797,6 +797,8 @@ class MainActivity : Activity() {
         if (e.type == EventType.JOB_FINISHED || e.type == EventType.JOB_ABORTED) closeJobQuestion()
         val ownSound = current?.ownsFinishSound(e) == true
         current?.onEvent(e)
+        // La recette guidée recouverte par un autre écran doit savoir que son programme est fini.
+        for (s in stack) if (s is CookScreen && s !== current) s.onCoveredEvent(e)
         if (e.type != EventType.LINK_CHANGED && e.type != EventType.PHASE_CHANGED) standby.poke()
         when (e.type) {
             EventType.JOB_FINISHED -> if (!ownSound) chime(2)
