@@ -1340,5 +1340,15 @@
   "Accueil": "Begrüßung",
   "Prénom (ex. Dan)": "Name (z. B. Dan)",
   "Prénom enregistré": "Name gespeichert",
-  "Affiché sur l'écran d'accueil (« Bonjour, … »). Laissez vide pour masquer.": "Wird auf dem Startbildschirm angezeigt. Leer lassen zum Ausblenden."
+  "Affiché sur l'écran d'accueil (« Bonjour, … »). Laissez vide pour masquer.": "Wird auf dem Startbildschirm angezeigt. Leer lassen zum Ausblenden.",
+  "Activer le Wi-Fi": "WLAN aktivieren",
+  "Reconnecter le Wi-Fi": "WLAN neu verbinden",
+  "Réseaux Wi-Fi Android": "Android-WLAN-Einstellungen",
+  "« Reconnecter le Wi-Fi » coupe puis rallume la puce Wi-Fi pour sortir d'une perte de connexion sans redémarrer le robot.": "„WLAN neu verbinden“ startet den WLAN-Chip neu, ohne das Gerät neu zu starten.",
+  "Reconnexion en cours…": "Verbinde neu…",
+  "Connecté": "Verbunden",
+  "Activé · en attente de réseau": "Aktiv · warte auf Netzwerk",
+  "Appuyez sur « Reconnecter le Wi-Fi » ou ouvrez les réglages Android.": "Tippen Sie auf „WLAN neu verbinden“ oder öffnen Sie die Android-Einstellungen.",
+  "Erreur Wi-Fi": "WLAN-Fehler",
+  "Wi-Fi déconnecté": "WLAN getrennt"
 }
