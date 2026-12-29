@@ -228,4 +228,49 @@ class ChipSelectionTest {
         assertEquals("Les mieux notées", RecipeSort.RATING.label(true))
         I18n.select("fr")
     }
+
+    private fun by(id: String, title: String, author: String, tags: List<String> = emptyList(), category: String = "Plats", source: RecipeSource = RecipeSource.USER) =
+        Recipe(id = id, title = title, category = category, author = author, tags = tags, source = source)
+
+    private val shelf = SearchIndex(listOf(
+        by("a", "Ragoût", "Zoé Martin"),
+        by("b", "Curry de lentilles", "Zoé Martin", listOf("Vegan")),
+        by("c", "Salade", "anna", listOf("Vegetarisch"), "Salades"),
+        by("d", "Brioche", "Anna", category = "Salades"),
+        by("e", "Purée", ""),
+        by("f", "Rôti", "Paul", listOf("Nicht vegetarisch")),
+        by("web-1", "Tarte", "Monsieur Cuisine Official", source = RecipeSource.IMPORTED),
+        by("web-2", "Soupe", "Monsieur Cuisine Official", source = RecipeSource.IMPORTED),
+    ))
+
+    private fun onShelf(s: ChipSelection, sort: RecipeSort, q: String = "") = s.select(shelf, q, sort, { emptyList() }, { emptyList() }).map { it.entry.id }
+
+    /** Auteurs de plusieurs recettes, sans l'auteur officiel ; un auteur choisi éteint les origines, et l'inverse. */
+    @Test fun authorsAreOfferedAndChosen() {
+        assertEquals(listOf("Zoé Martin" to 2), shelf.authors())
+        assertEquals(listOf("Zoé Martin" to 2, "anna" to 1, "Anna" to 1, "Paul" to 1), shelf.authors(min = 1))
+        assertEquals(emptyList<Pair<String, Int>>(), shelf.authors("Salades"))
+        val zoe = ChipSelection(user = true, quick = true).withAuthor("Zoé Martin")
+        assertEquals(ChipSelection(quick = true, author = "Zoé Martin"), zoe)
+        assertTrue(zoe.hasFilters && !zoe.isAll)
+        assertEquals(setOf("a", "b"), onShelf(zoe.copy(quick = false), RecipeSort.TITLE).toSet())
+        assertEquals(ChipSelection(quick = true, user = true), zoe.toggleOrigin(RecipeChip.USER))
+        assertEquals(ChipSelection(quick = true), zoe.withAuthor(""))
+        assertEquals(ChipSelection(author = "Paul"), ChipSelection(usage = RecipeChip.Kind.RECENT).withAuthor("Paul"))
+        // Le nom d'un auteur se cherche ; celui des recettes officielles, non.
+        assertEquals(setOf("a", "b"), onShelf(ChipSelection(), RecipeSort.TITLE, "zoe").toSet())
+        assertEquals(emptyList<String>(), onShelf(ChipSelection(), RecipeSort.TITLE, "official"))
+    }
+
+    @Test fun sortsByAuthorThenTitle() {
+        assertEquals(listOf("d", "c", "web-2", "web-1", "f", "b", "a", "e"), onShelf(ChipSelection(), RecipeSort.AUTHOR))
+    }
+
+    @Test fun vegetarianGoesByTheLabels() {
+        val veg = ChipSelection().tap(RecipeChip.VEGETARIAN)
+        assertEquals(setOf("b", "c"), onShelf(veg, RecipeSort.TITLE).toSet())
+        assertTrue(RecipeChip.VEGETARIAN in RecipeChip.list(shelf, null))
+        assertFalse(RecipeChip.VEGETARIAN in RecipeChip.list(index, null))
+        assertEquals(ChipSelection(), veg.tap(RecipeChip.VEGETARIAN))
+    }
 }

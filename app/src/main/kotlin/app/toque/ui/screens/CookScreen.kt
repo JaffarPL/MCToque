@@ -57,6 +57,9 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         private const val LID_TARE_SLACK_G = 15
         private const val LID_MIN_G = 100
 
+        /** Sous ce poids, rien n'a été versé (ou presque) : une pesée passée en lisant la recette n'en est pas une. */
+        private const val WEIGHED_G = 10
+
         /**
          * Un téléphone vient d'écrire la recette [id] : aux rangs [steps], un réglage a été tapé ou changé, ou une
          * étape à réglage est arrivée d'un autre rang. Oublie toute vérification ([Prefs.reviewedSteps]) et toute
@@ -278,49 +281,29 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     }
 
     private fun next() {
-        if (a.prefs.warnSkipIncomplete) {
-            val step = recipe.steps.getOrNull(index)
-            val m = machine(index)
-            val s = a.snapshot
-            val running = launchedActive(s)
-            val unrunMachine = m != null && m.program != StepProgram.TURBO && index !in done
-            val w = step?.weigh
-            val unweighed = w != null && w.grams >= 10 && s.hasSample && s.weightG < (w.grams * 0.5f)
-            when {
-                running -> {
-                    a.confirm(
-                        tr("Étape en cours"),
-                        tr("Le programme est encore en cours. Passer quand même à l'étape suivante ?"),
-                        tr("Passer"),
-                        no = tr("Rester"),
-                        spareMachineBar = true,
-                    ) { advance() }
-                    return
-                }
-                unrunMachine -> {
-                    a.confirm(
-                        tr("Étape non lancée"),
-                        tr("Vous n'avez pas encore lancé « %s ». Passer quand même ?", m!!.summary),
-                        tr("Passer"),
-                        no = tr("Rester"),
-                        spareMachineBar = true,
-                    ) { advance() }
-                    return
-                }
-                unweighed -> {
-                    a.confirm(
-                        tr("Pesée non effectuée"),
-                        tr("La balance indique %d g (attendu : %d g). Passer quand même ?", s.weightG, w!!.grams),
-                        tr("Passer"),
-                        no = tr("Rester"),
-                        spareMachineBar = true,
-                    ) { advance() }
-                    return
-                }
-            }
-        }
-        advance()
+        val (title, text) = skipWarning() ?: return advance()
+        a.confirm(title, text, tr("Passer"), no = tr("Rester"), spareMachineBar = true) { advance() }
     }
+
+    /**
+     * Ce que « Suivant » laisserait en plan (titre et phrase de la question) ; null : rien, ou l'option est coupée.
+     * Une recette qu'on feuillette ne demande rien : ni avant le premier geste, ni après une étape passée exprès.
+     */
+    private fun skipWarning(): Pair<String, String>? {
+        if (!a.prefs.warnSkipIncomplete) return null
+        val s = a.snapshot
+        if (index == launchedStep && launchedActive(s))
+            return tr("Étape en cours") to tr("Le programme est encore en cours. Passer quand même à l'étape suivante ?")
+        val last = (done + weighed.filterValues { it >= WEIGHED_G }.keys).filter { it < index }.maxOrNull() ?: return null
+        if ((last + 1 until index).any { notRun(it) }) return null
+        if (notRun(index)) return tr("Étape non lancée") to tr("Vous n'avez pas encore lancé « %s ». Passer quand même ?", machine(index)!!.summary)
+        val grams = recipe.steps[index].weigh?.grams ?: 0
+        if (index in done || index in weighed || grams < WEIGHED_G || !s.weightValid || s.weightG * 2 >= grams) return null
+        return tr("Pesée non effectuée") to tr("La balance indique %d g (attendu : %d g). Passer quand même ?", s.weightG, grams)
+    }
+
+    /** L'étape [i] a un programme qui n'a pas tourné (le Turbo, à l'appui, n'est jamais « fait »). */
+    private fun notRun(i: Int): Boolean = i !in done && machine(i).let { it != null && it.program != StepProgram.TURBO }
 
     private fun advance() {
         if (index >= recipe.steps.size - 1) {
@@ -497,9 +480,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         val proposal = if (recipe.aiAssisted || index in adopted) null else PermittedSetting.of(orig)
         val violations = m.violations()
         val step = recipe.steps[index]
-        // Réglage importé, permis, pas encore vérifié ici : « J'ai vérifié ce réglage » avant « Lancer »
-        // (seulement si l'option est active, ou pour une recette IA / un réglage venu d'un téléphone).
-        val mustReview = recipe.aiAssisted || step.reviewAlone || (step.needsReview && a.prefs.confirmImportedSteps)
+        // Réglage importé, permis, pas encore vérifié ici : « J'ai vérifié ce réglage » avant « Lancer ».
+        val mustReview = mustReview(step)
         val toReview = mustReview && index !in reviewed && violations.isEmpty() && aiProblem == null
         // En réglage manuel, le titre le dit, à la place de la pastille et de la phrase sous les réglages :
         // durée, température, vitesse et sens tiennent ainsi tous au-dessus des boutons, sans rien de coupé.
@@ -1066,14 +1048,20 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
      * réglages refusés, et plus de « à vérifier » sur un réglage déjà vérifié ici (« J'ai vérifié ce
      * réglage », ou l'appui sur « Utiliser … » qui nomme le réglage).
      */
-    private fun cooked(): Recipe = if (adopted.isEmpty() && reviewed.isEmpty()) recipe else recipe.copy(steps = recipe.steps.mapIndexed { i, st ->
+    private fun cooked(): Recipe = if (adopted.isEmpty() && reviewed.isEmpty() && a.prefs.confirmImportedSteps) recipe else recipe.copy(steps = recipe.steps.mapIndexed { i, st ->
         val m = adopted[i]
         when {
             m != null -> st.copy(machine = m, needsReview = false)
-            st.needsReview && i in reviewed -> st.copy(needsReview = false)
+            st.needsReview && (i in reviewed || !mustReview(st)) -> st.copy(needsReview = false)
             else -> st
         }
     })
+
+    /**
+     * Le réglage de [st] se vérifie avant son lancement. Pour un réglage importé, c'est au choix (Réglages › Cuisson) ;
+     * pour une recette de l'IA ou un réglage tapé sur un téléphone, toujours.
+     */
+    private fun mustReview(st: Step): Boolean = recipe.aiAssisted || st.needsReview && (st.reviewAlone || a.prefs.confirmImportedSteps)
 
     /** Réglage en clair, indépendant de la langue (la clé des réglages adoptés). */
     private fun code(m: StepMachine): String =

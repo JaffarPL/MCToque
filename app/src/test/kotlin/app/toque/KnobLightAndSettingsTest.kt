@@ -839,4 +839,97 @@ class KnobLightAndSettingsTest {
             RobotProfiles.active = RobotProfiles.MC_CONNECT
         }
     }
+
+    /** Les auteurs de plusieurs recettes sous les origines : un seul à la fois, sa pastille s'efface d'un appui. */
+    @Test fun sourceMenuChoosesAnAuthor() {
+        val app = start()
+        app.recipes.upsertAll(listOf(
+            Recipe("perso-1", "Ragoût", source = RecipeSource.USER, author = "Zoé Martin-Delacroix"),
+            Recipe("perso-2", "Curry", source = RecipeSource.USER, author = "Zoé Martin-Delacroix", tags = listOf("Végétarien")),
+            Recipe("perso-3", "Brioche", source = RecipeSource.USER, author = "Paul"),
+            Recipe("toqueapp-7", "Tarte du voisin", source = RecipeSource.COMMUNITY),
+        ))
+        val recipes = RecipesScreen(activity)
+        activity.push(recipes)
+        idle(4)
+        val root = activity.window.decorView
+        val titles = listOf("Ragoût", "Curry", "Brioche", "Tarte du voisin")
+        fun shownTitles() = titles.filter { onScreen(recipes.view, it) }.toSet()
+        waitFor("tout est montré") { shownTitles() == titles.toSet() }
+        findDescribed(recipes.view, "Source").single().performClick()
+        idle(3)
+        assertTrue(onScreen(root, "Auteurs"))
+        assertFalse("une seule recette", onScreen(root, "Paul (1)"))
+        click(root, "Zoé Martin-Delacroix (2)")
+        waitFor("ses recettes") { shownTitles() == setOf("Ragoût", "Curry") }
+        shot("recettes-auteurs")
+        assertNothingCut(root, "Auteurs")
+        click(root, "Terminé")
+        shot("recettes-auteur-choisi")
+        click(root, "Végétarien")
+        waitFor("végétarienne") { shownTitles() == setOf("Curry") }
+        click(root, "Végétarien")
+        click(root, "Zoé Martin-Delacroix ✕")
+        waitFor("tout est revenu") { shownTitles() == titles.toSet() }
+        assertEquals(1, findDescribed(recipes.view, "Source").size)
+    }
+
+    /** Un prénom de la longueur permise tient sur la ligne du salut, dans la langue où elle est la plus longue. */
+    @Test fun theGreetingTakesAName() {
+        val app = start()
+        app.prefs.greetingName = "Marie-Antoinette-Zoé".take(Prefs.GREETING_MAX)
+        activity.home()
+        activity.current!!.onHide()
+        activity.current!!.onShow()
+        idle(3)
+        shot("accueil-prenom")
+        assertTrue(texts(activity.window.decorView).any { it.text.endsWith(", Marie-Antoinette-Zoé") && it.lineCount == 1 })
+        assertNothingCut(activity.window.decorView, "Accueil avec un prénom")
+        app.prefs.greetingName = ""
+    }
+
+    /** Réglages Wi-Fi : la page tient, et rien ne commande la puce tant qu'on n'appuie pas. */
+    @Test fun wifiScreenFits() {
+        start()
+        val seen = java.util.Collections.synchronizedList(ArrayList<String>())
+        val real = app.toque.wifi.WifiControl.shell
+        app.toque.wifi.WifiControl.shell = { cmd, _ -> seen += cmd; app.toque.core.machine.RootShell.Result(0, "U=0\nW=1\nI=192.168.1.42\nD=mWifiInfo SSID: Maison, BSSID: 00, RSSI: -61, Link speed: 72Mbps, Frequency: 2437MHz", "") }
+        try {
+            activity.push(app.toque.ui.screens.WifiScreen(activity))
+            waitFor("état lu") { onScreen(activity.window.decorView, "192.168.1.42") }
+            shot("reglages-wifi")
+            assertNothingCut(activity.window.decorView, "Wi-Fi")
+            assertTrue(seen.toString(), seen.none { "svc wifi" in it })
+            click(activity.window.decorView, "Reconnecter le Wi-Fi")
+            waitFor("relancé") { seen.any { "svc wifi disable" in it && "svc wifi enable" in it } }
+        } finally {
+            app.toque.wifi.WifiControl.shell = real
+        }
+    }
+
+    /** Home Assistant : sa case dans « Téléphone », et un écran où rien n'est coupé une fois l'envoi activé. */
+    @Test fun homeAssistantHasItsOwnScreen() {
+        val app = start()
+        val settings = SettingsScreen(activity)
+        activity.push(settings)
+        idle(3)
+        click(settings.view, "Téléphone")
+        shot("reglages-telephone")
+        assertFalse("la page tient à l'écran", settings.pane.canScrollVertically(1))
+        click(settings.pane, "Home Assistant")
+        val root = activity.window.decorView
+        assertTrue(activity.current is app.toque.ui.screens.HomeAssistantScreen)
+        assertFalse(onScreen(root, "Enregistrer"))
+        try {
+            click(root, "Publier l'état vers Home Assistant (MQTT)")
+            assertTrue(app.prefs.mqttEnabled)
+            assertTrue(onScreen(root, "Enregistrer"))
+            assertTrue(onScreen(root, "Indiquez l'adresse du serveur MQTT"))
+            shot("reglages-home-assistant")
+            assertNothingCut(root, "Home Assistant")
+        } finally {
+            app.prefs.mqttEnabled = false
+            app.homeAssistant.restart()
+        }
+    }
 }

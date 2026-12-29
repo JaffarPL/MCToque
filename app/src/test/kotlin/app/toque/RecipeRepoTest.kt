@@ -551,11 +551,11 @@ class RecipeRepoTest {
 
     /**
      * Recettes filtrées par robot (comme la 0.8.0) avec les fiches courtes : la fiche dit quels robots
-     * savent faire la recette, calculé à son écriture. Le découpage des mots a changé (VERSION 2) : la
-     * table de la version 1 est effacée et refaite une fois, les tables de la personne restent intactes.
+     * savent faire la recette, calculé à son écriture. Le découpage des mots a changé (VERSION 3, l'auteur) :
+     * la table d'une version précédente est effacée et refaite une fois, les tables de la personne restent intactes.
      */
     @Test fun recipesFollowTheChosenRobotAndOldSummariesAreRebuilt() {
-        assertEquals(2, SearchWords.VERSION)
+        assertEquals(3, SearchWords.VERSION)
         val list = catalogue(30) + listOf(
             Recipe(id = "smart-site", title = "Soupe pour le Smart", devices = listOf("MC3.0"), steps = listOf(Step("Servir."))),
             Recipe(id = "smart-mixer", title = "Purée mixée", steps = listOf(Step("Mixer.", StepMachine(StepProgram.MIXER, 30)))),

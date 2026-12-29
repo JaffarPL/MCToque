@@ -227,4 +227,81 @@ class GuidedRecipeProgramTest {
         activity.back()
         waitFor("bip au retour") { !armed() }
     }
+
+    private fun findText(v: android.view.View, text: String): android.view.View? {
+        if (v is android.widget.TextView && v.text.toString() == text) return v
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) findText(v.getChildAt(i), text)?.let { return it }
+        return null
+    }
+
+    private fun click(text: String) {
+        var v = findText(activity.window.decorView, text) ?: throw AssertionError("texte absent : $text")
+        while (!v.isClickable) v = v.parent as android.view.View
+        v.performClick()
+        idle(3)
+    }
+
+    /** « Suivant » ne demande rien à qui feuillette ; il demande avant de passer une étape machine une fois la cuisson commencée. */
+    @Test fun nextAsksOnlyOnceCookingHasBegun() {
+        val knead = StepMachine(StepProgram.KNEAD, 120)
+        val cook = start(pain.copy(steps = listOf(
+            Step("Mixer.", StepMachine(StepProgram.MANUAL, 5, speed = 2)), Step("Pétrir.", knead), Step("Pétrir encore.", knead), Step("Servir."))))
+        // Rien de cuit : on lit la recette d'un bout à l'autre.
+        click("Suivant")
+        click("Suivant")
+        assertFalse(activity.overlayShown)
+        assertEquals(2, app.prefs.guidedStep)
+        // La molette va d'une étape à l'autre, sans question.
+        cook.onKnob(-1)
+        cook.onKnob(-1)
+        assertTrue(cook.onKnobPress())
+        waitFor("première étape finie") { app.machine.snapshot.state == JobState.FINISHED }
+        idle(3)
+        pass(3_000)
+        assertEquals(1, app.prefs.guidedStep)
+        // L'étape suivante n'a pas tourné : la question, « Rester » ne change rien.
+        click("Suivant")
+        assertTrue(activity.overlayShown)
+        assertTrue(findText(activity.window.decorView, "Étape non lancée") != null)
+        click("Rester")
+        assertEquals(1, app.prefs.guidedStep)
+        click("Suivant")
+        click("Passer")
+        assertEquals(2, app.prefs.guidedStep)
+        // Passée exprès : la suite se feuillette sans question.
+        click("Suivant")
+        assertFalse(activity.overlayShown)
+        assertEquals(3, app.prefs.guidedStep)
+    }
+
+    @Test fun nextAsksNothingWhenTheOptionIsOff() {
+        app.prefs.warnSkipIncomplete = false
+        val cook = start(pain)
+        assertTrue(cook.onKnobPress())
+        waitFor("pétrissage en cours") { app.machine.snapshot.state == JobState.RUNNING }
+        idle(3)
+        click("Suivant")
+        assertFalse(activity.overlayShown)
+        assertEquals(1, app.prefs.guidedStep)
+    }
+
+    /** « J'ai vérifié ce réglage » : au choix pour un réglage importé, toujours pour un réglage tapé sur un téléphone. */
+    @Test fun importedSettingsAreCheckedUnlessTurnedOff() {
+        val imported = Step("Pétrir.", StepMachine(StepProgram.KNEAD, 120), needsReview = true)
+        fun asks() = findText(activity.window.decorView, "J'ai vérifié ce réglage") != null
+        val r = pain.copy(steps = listOf(imported, imported.copy(reviewAlone = true)))
+        start(r)
+        assertTrue(asks())
+        app.prefs.confirmImportedSteps = false
+        activity.back()
+        val cook = CookScreen(activity, r, 0).also { activity.push(it); idle(3) }
+        assertFalse(asks())
+        assertTrue("se lance sans la question", cook.onKnobPress())
+        waitFor("pétrissage en cours") { app.machine.snapshot.state == JobState.RUNNING }
+        app.machine.stop()
+        waitFor("arrêté") { app.machine.snapshot.state == JobState.ABORTED }
+        activity.back()
+        CookScreen(activity, r, 1).also { activity.push(it); idle(3) }
+        assertTrue("réglage du téléphone", asks())
+    }
 }

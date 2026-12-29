@@ -416,7 +416,7 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
         val apply = { save(adjustments.withServings(to, recipe.servings)) }
         if (shown.servings != recipe.servings || to == recipe.servings) { apply(); return }
         a.confirm(tr("Changer le nombre de personnes ?"),
-            tr("Toque recalcule les quantités et les pesées, mais pas les temps, les vitesses ni les températures, ni les nombres écrits dans les étapes (œufs, cuillerées). Certaines recettes s'adaptent mal : vapeur (gardez au moins 500 g d'eau dans le bol), pâtes à pétrir, pâtisserie, cuissons longues. Surveillez la cuisson et le remplissage du bol."),
+            tr("Toque recalcule les quantités et les pesées, mais pas les temps, les vitesses ni les températures. Dans le texte des étapes, fiez-vous à la liste des ingrédients en cas de doute. Certaines recettes s'adaptent mal : vapeur (gardez au moins 500 g d'eau dans le bol), pâtes à pétrir, pâtisserie, cuissons longues. Surveillez la cuisson et le remplissage du bol."),
             tr("Adapter")) { apply() }
     }
 

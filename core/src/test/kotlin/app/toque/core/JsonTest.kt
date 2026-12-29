@@ -1,5 +1,6 @@
 package app.toque.core
 
+import app.toque.core.json.double
 import app.toque.core.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
@@ -51,5 +52,17 @@ class JsonTest {
         val roundTrip = Json.parse(Json.write(mapOf("a" to 4.5, "b" to 7.0))) as Map<String, Any?>
         assertEquals(4.5, roundTrip["a"])
         assertEquals(7L, roundTrip["b"])
+    }
+
+    /** Un nombre infini ne passe ni à la lecture ni comme texte : la recette garde sa valeur par défaut. */
+    @Test
+    fun infiniteNumbersAreNotRead() {
+        try {
+            Json.parse("{\"rating\": 1e999}")
+            fail("nombre infini accepté")
+        } catch (_: Json.ParseException) {
+        }
+        for (text in listOf("NaN", "Infinity", "-Infinity", "1e999")) assertEquals(null, mapOf<String, Any?>("rating" to text).double("rating"))
+        assertEquals(4.5, mapOf<String, Any?>("rating" to "4,5").double("rating")!!, 0.0)
     }
 }

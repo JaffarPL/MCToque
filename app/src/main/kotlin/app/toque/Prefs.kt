@@ -151,7 +151,7 @@ class Prefs(context: Context) {
     var autoTareSteps: Boolean by boolPref("autoTareSteps", true)
     /** Recettes : enchaîner sans appui les étapes machine qui se suivent sans geste à faire. */
     var chainSteps: Boolean by boolPref("chainSteps", true)
-    /** Nom affiché dans le salut sur l'écran d'accueil (vide : pas de nom). */
+    /** Prénom affiché dans le salut de l'accueil, [GREETING_MAX] lettres au plus (vide : le salut seul). */
     var greetingName: String by stringPref("greetingName", "")
     /** Demander « J'ai vérifié ce réglage » avant chaque étape machine importée. */
     var confirmImportedSteps: Boolean by boolPref("confirmImportedSteps", true)
@@ -436,4 +436,9 @@ class Prefs(context: Context) {
     var mqttUser: String by stringPref("mqttUser", "")
     var mqttPassword: String by stringPref("mqttPassword", "")
     var mqttTopic: String by stringPref("mqttTopic", app.toque.core.mqtt.RobotStatus.DEFAULT_TOPIC)
+
+    companion object {
+        /** Lettres d'un prénom au plus : le salut de l'accueil tient sur une ligne. */
+        const val GREETING_MAX = 20
+    }
 }

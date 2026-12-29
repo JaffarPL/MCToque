@@ -76,7 +76,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         root.setPadding(Ui.u(28), Ui.u(10), Ui.u(24), Ui.u(24))
 
         val left = Ui.vertical(c)
-        greeting = Ui.text(c, "", 24f, Ui.TEXT2, Ui.LIGHT)
+        greeting = Ui.fitText(c, 24f, 16f, Ui.TEXT2, Ui.LIGHT)
         left.addView(greeting, Ui.lp(t = 8))
         clock = Ui.text(c, "", 132f, Ui.TEXT, Ui.THIN)
         left.addView(clock, Ui.lp(t = 2))
@@ -374,16 +374,16 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     override fun onSnapshot(s: Snapshot) = setCompact(MachineBar.shownFor(s))
 
     private fun refreshClock() {
-        val name = a.prefs.greetingName.trim()
-        val suffix = if (name.isNotEmpty()) ", $name" else ""
         // À minuit, la recette prévue « aujourd'hui » change.
         refreshPlan()
+        val name = a.prefs.greetingName
+        val suffix = if (name.isNotEmpty()) ", $name" else ""
         // Après une coupure de courant, la tablette se croit en 2010 : rien de faux tant que l'heure n'est pas réglée.
         if (!WallClock.known) {
             clock.text = WallClock.UNKNOWN
             date.text = tr("Réglage de l'heure…")
             // Salut neutre : « Bonjour » se traduit ailleurs par « Good morning ».
-            greeting.text = if (name.isNotEmpty()) tr("Bonjour") + suffix else tr("Bonjour !")
+            greeting.text = tr("Bonjour !").let { if (name.isEmpty()) it else it.trim('!', '¡', ' ', '\u00A0', '\u202F') + suffix }
             return
         }
         clock.text = MainActivity.now()

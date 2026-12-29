@@ -21,8 +21,6 @@ import app.toque.adb.AdbWifi
 import app.toque.adb.AdbWifiJob
 import app.toque.companion.LanAddress
 import app.toque.companion.RobotCompanion
-import app.toque.wifi.WifiControl
-import app.toque.wifi.WifiJob
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.RootShell
@@ -105,9 +103,9 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private lateinit var modeDot: View
     /** Point vert sur la case « ADB par Wi-Fi » de « Avancé » quand il est ouvert. */
     private lateinit var adbDot: View
-    /** Point vert/ambre sur la case « Wi-Fi » de « Avancé ». */
+    /** Points sur les cases « Wi-Fi » (vert : une adresse, ambre : aucune) et « Home Assistant » (activé) de « Téléphone ». */
     private lateinit var wifiDot: View
-    private lateinit var wifiQuickText: TextView
+    private lateinit var haDot: View
     private lateinit var modeText: TextView
     private var unsubCompanion: (() -> Unit)? = null
     private var settingTime = false
@@ -129,15 +127,6 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private lateinit var mealieButtons: LinearLayout
     private lateinit var tandoorText: TextView
     private lateinit var tandoorButtons: LinearLayout
-    private lateinit var mqttBox: LinearLayout
-    private lateinit var mqttHostRow: LinearLayout
-    private lateinit var mqttTopicRow: LinearLayout
-    private lateinit var mqttHost: EditText
-    private lateinit var mqttPort: EditText
-    private lateinit var mqttUser: EditText
-    private lateinit var mqttPass: EditText
-    private lateinit var mqttTopic: EditText
-    private lateinit var mqttStatus: TextView
     /** Code QR de la page « Soutien » : calculé à la première ouverture de la famille seulement. */
     private lateinit var supportQr: QrView
     private lateinit var aiKeys: LinearLayout
@@ -321,21 +310,18 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
 
         group(p, tr("Accueil"))
         val greetRow = Ui.horizontal(c)
-        val greetField = field(a.prefs.greetingName, tr("Prénom (ex. Dan)")).apply {
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
-            setOnEditorActionListener { _, _, _ ->
-                a.hideKeyboard()
-                a.prefs.greetingName = text.toString().trim()
-                a.toast(tr("Prénom enregistré"), Ui.OK)
-                true
-            }
-        }
-        greetRow.addView(greetField, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { rightMargin = Ui.u(10) })
-        greetRow.addView(Ui.button(c, tr("Enregistrer"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 52, textSize = 18f) {
+        val greetField = field(a.prefs.greetingName, tr("Prénom"))
+        // Le salut tient sur une ligne au-dessus de l'heure.
+        greetField.filters = arrayOf(android.text.InputFilter.LengthFilter(Prefs.GREETING_MAX))
+        greetField.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
+        fun saveGreeting() {
             a.hideKeyboard()
             a.prefs.greetingName = greetField.text.toString().trim()
             a.toast(tr("Prénom enregistré"), Ui.OK)
-        })
+        }
+        greetField.setOnEditorActionListener { _, _, _ -> saveGreeting(); true }
+        greetRow.addView(greetField, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { rightMargin = Ui.u(10) })
+        greetRow.addView(Ui.button(c, tr("Enregistrer"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 52, textSize = 18f) { saveGreeting() })
         p.addView(greetRow, Ui.lp(t = 8))
         p.addView(hint(tr("Affiché sur l'écran d'accueil (« Bonjour, … »). Laissez vide pour masquer.")), Ui.lp(t = 4, b = 8))
 
@@ -953,12 +939,6 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
 
     /** Les téléphones du Wi-Fi de la maison (application Toque Compagnon). */
     private fun phonePage(p: LinearLayout) {
-        // Accès direct Wi-Fi (interrupteur + reconnexion rapide) en haut de la page Réseau/Téléphone.
-        wifiQuickText = Ui.text(c, "", 18f, Ui.TEXT).apply { setLineSpacing(0f, 1.15f) }
-        p.addView(setting(wifiQuickText, Ui.button(c, "Wi-Fi", Ui.Style.SECONDARY, Icon.Kind.SYNC, height = 52, textSize = 18f) {
-            a.push(WifiScreen(a))
-        }), Ui.lp(t = 10, b = 8))
-        line(p)
         companionText = Ui.text(c, "", 18f, Ui.TEXT).apply { setLineSpacing(0f, 1.15f) }
         p.addView(setting(companionText, Ui.button(c, tr("Appairer un téléphone"), Ui.Style.SECONDARY, Icon.Kind.PHONE, height = 52, textSize = 18f) {
             if (a.app.companion != null) a.push(PairingScreen(a)) else a.toast(tr("Compagnon indisponible : voyez le journal"), Ui.WARN)
@@ -973,82 +953,33 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         }, Ui.lp(t = 8))
         p.addView(hint(tr("Un téléphone appairé peut lancer une cuisson manuelle, couvercle fermé et bol en place.")), Ui.lp(t = 4, b = 8))
 
-        // Home Assistant (MQTT en lecture seule).
-        group(p, "Home Assistant (MQTT)", separated = true)
-        p.addView(toggle(tr("Publier l'état vers Home Assistant (MQTT)"), a.prefs.mqttEnabled) { on ->
-            a.prefs.mqttEnabled = on
-            renderMqttBox()
-            a.app.homeAssistant.restart()
-        }, Ui.lp(t = 8))
-        p.addView(hint(tr("Envoie l'état du robot (température, balance, cuisson, recette en cours) en lecture seule vers votre serveur MQTT. Rien ne peut commander le robot depuis MQTT.")),
-            Ui.lp(t = 4, b = 8))
-        mqttBox = Ui.vertical(c)
-        val revealMqtt = View.OnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && a.keyboardHeight > 0) Ui.revealInScroll(pane, mqttHostRow, mqttTopicRow, 10)
-        }
-        mqttHostRow = Ui.horizontal(c)
-        mqttHost = field(a.prefs.mqttHost, tr("Adresse du serveur MQTT")).apply {
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
-            setOnFocusChangeListener(revealMqtt)
-        }
-        mqttPort = field(a.prefs.mqttPort.toString(), "Port").apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
-            setOnFocusChangeListener(revealMqtt)
-        }
-        mqttHostRow.addView(mqttHost, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { rightMargin = Ui.u(10) })
-        mqttHostRow.addView(mqttPort, LinearLayout.LayoutParams(Ui.u(120), Ui.u(52)))
-        mqttBox.addView(mqttHostRow, Ui.lp(t = 6))
-
-        val mqttAuthRow = Ui.horizontal(c)
-        mqttUser = field(a.prefs.mqttUser, tr("Utilisateur (optionnel)")).apply {
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
-            setOnFocusChangeListener(revealMqtt)
-        }
-        mqttPass = field(a.prefs.mqttPassword, tr("Mot de passe (optionnel)")).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
-            setOnFocusChangeListener(revealMqtt)
-        }
-        mqttAuthRow.addView(mqttUser, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { rightMargin = Ui.u(10) })
-        mqttAuthRow.addView(mqttPass, LinearLayout.LayoutParams(0, Ui.u(52), 1f))
-        mqttBox.addView(mqttAuthRow, Ui.lp(t = 8))
-
-        mqttTopicRow = Ui.horizontal(c)
-        mqttTopic = field(a.prefs.mqttTopic, tr("Préfixe MQTT (ex. toque)")).apply {
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
-            setOnEditorActionListener { _, _, _ -> saveMqtt(); true }
-            setOnFocusChangeListener(revealMqtt)
-        }
-        mqttTopicRow.addView(mqttTopic, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { rightMargin = Ui.u(10) })
-        mqttTopicRow.addView(Ui.button(c, tr("Enregistrer"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 52, textSize = 18f) { saveMqtt() })
-        mqttBox.addView(mqttTopicRow, Ui.lp(t = 8))
-
-        mqttStatus = hint("")
-        mqttBox.addView(mqttStatus, Ui.lp(t = 8, b = 8))
-        p.addView(mqttBox, Ui.lp(b = 8))
-        renderMqttBox()
+        line(p)
+        // Le réseau du robot : sa puce Wi-Fi, et l'état publié pour Home Assistant, chacun sur son écran.
+        val net = Ui.horizontal(c)
+        val wifi = tile("Wi-Fi") { a.push(WifiScreen(a)) }
+        wifiDot = dot(wifi)
+        val ha = tile("Home Assistant") { a.push(HomeAssistantScreen(a)) }
+        haDot = dot(ha)
+        net.addView(wifi, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { rightMargin = Ui.u(8) })
+        net.addView(ha, LinearLayout.LayoutParams(0, Ui.u(52), 1f))
+        p.addView(net, Ui.lp(t = 8, b = 8))
+        renderNetwork()
     }
 
-    private fun renderMqttBox() {
-        if (!::mqttBox.isInitialized) return
-        mqttBox.visibility = if (a.prefs.mqttEnabled) View.VISIBLE else View.GONE
-        mqttStatus.text = a.app.homeAssistant.status
+    /** Un point avant le chevron d'une case de réglage. */
+    private fun dot(tile: LinearLayout): View = View(c).also {
+        it.background = Ui.round(Ui.OK, 5f)
+        tile.addView(it, tile.childCount - 1, LinearLayout.LayoutParams(Ui.u(10), Ui.u(10)).apply { rightMargin = Ui.u(10) })
     }
 
-    private fun saveMqtt() {
-        a.hideKeyboard()
-        val p = a.prefs
-        p.mqttHost = mqttHost.text.toString().trim()
-        p.mqttPort = (mqttPort.text.toString().trim().toIntOrNull() ?: 1883).coerceIn(1, 65535)
-        p.mqttUser = mqttUser.text.toString().trim()
-        p.mqttPassword = mqttPass.text.toString()
-        p.mqttTopic = app.toque.core.mqtt.RobotStatus.sanitizeBaseTopic(mqttTopic.text.toString())
-        mqttPort.setText(p.mqttPort.toString())
-        mqttTopic.setText(p.mqttTopic)
-        a.app.homeAssistant.restart()
-        renderMqttBox()
-        a.toast(tr("Réglages MQTT enregistrés"), Ui.OK)
+    /** L'état des deux cases, sans rien demander au système (l'adresse seule dit que le Wi-Fi est là). */
+    private fun renderNetwork() {
+        if (!::wifiDot.isInitialized) return
+        val ok = !LanAddress.ipv4().isNullOrEmpty()
+        wifiDot.background = Ui.round(if (ok) Ui.OK else Ui.WARN, 5f)
+        wifiDot.contentDescription = if (ok) tr("Connecté") else tr("Wi-Fi déconnecté")
+        haDot.contentDescription = tr("Activé")
+        haDot.visibility = if (a.prefs.mqttEnabled) View.VISIBLE else View.GONE
     }
 
     private fun languageAndTimePage(p: LinearLayout) {
@@ -1178,15 +1109,14 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
 
         // Les outils, deux par ligne (une ligne incomplète laisse son dernier prendre toute la largeur).
         val adb = tr("ADB par Wi-Fi")
-        val wifiTile = "Wi-Fi"
         val tools = listOf<Pair<String, () -> Unit>>(
-            wifiTile to { a.push(WifiScreen(a)) },
-            adb to { a.push(AdbWifiScreen(a)) },
             tr("Diagnostic de la base moteur") to { a.push(DiagnosticsScreen(a)) },
             tr("Journal") to { a.push(LogScreen(a)) },
             tr("Paramètres Android") to { a.openAndroidSettings() },
             // Régler Magisk (ses notifications pendant la cuisine, par exemple) sans PC ; un nom propre, pas traduit.
             "Magisk" to { a.openMagisk() },
+            // ADB par Wi-Fi (#63) : à côté de la dernière case, la page ne grandit pas.
+            adb to { a.push(AdbWifiScreen(a)) },
             tr("Revenir à l'appli d'origine") to { restoreVendor() },
         )
         for (pair in tools.chunked(2)) {
@@ -1195,19 +1125,13 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
                 val t = tile(tool.first, tool.second)
                 if (tool.first == adb) {
                     // Un point tant qu'ADB par Wi-Fi est ouvert, d'après le dernier état lu (aucune commande root ici).
-                    adbDot = View(c).apply { background = Ui.round(Ui.OK, 5f); contentDescription = tr("Activé") }
-                    t.addView(adbDot, t.childCount - 1, LinearLayout.LayoutParams(Ui.u(10), Ui.u(10)).apply { rightMargin = Ui.u(10) })
-                }
-                if (tool.first == wifiTile) {
-                    wifiDot = View(c).apply { background = Ui.round(Ui.OK, 5f) }
-                    t.addView(wifiDot, t.childCount - 1, LinearLayout.LayoutParams(Ui.u(10), Ui.u(10)).apply { rightMargin = Ui.u(10) })
+                    adbDot = dot(t).apply { contentDescription = tr("Activé") }
                 }
                 two.addView(t, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { if (i == 0 && pair.size > 1) rightMargin = Ui.u(8) })
             }
             p.addView(two, Ui.lp(t = 8))
         }
         renderAdbDot()
-        renderWifiStatus()
         p.addView(Ui.spacer(c, h = 8))
         line(p)
 
@@ -1280,25 +1204,6 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private fun renderAdbDot() {
         adbDot.background = Ui.round(Ui.OK, 5f)
         adbDot.visibility = if (AdbWifi.active) View.VISIBLE else View.GONE
-    }
-
-    /** État rapide du Wi-Fi (sans commande root) : pastille verte si IPv4 présente, ambre sinon. */
-    private fun renderWifiStatus() {
-        val ip = LanAddress.ipv4()
-        val ok = !ip.isNullOrEmpty()
-        if (::wifiDot.isInitialized) {
-            wifiDot.background = Ui.round(if (ok) Ui.OK else Ui.WARN, 5f)
-            wifiDot.visibility = View.VISIBLE
-        }
-        if (::wifiQuickText.isInitialized) {
-            val ssid = WifiControl.last?.ssid.orEmpty()
-            wifiQuickText.text = if (ok) {
-                if (ssid.isNotEmpty()) "Wi-Fi · $ssid ($ip)" else "Wi-Fi · $ip"
-            } else {
-                tr("Wi-Fi déconnecté")
-            }
-            wifiQuickText.setTextColor(if (ok) Ui.TEXT else Ui.WARN)
-        }
     }
 
     /** Pastille de couleur : un disque, entouré et coché quand c'est la couleur en cours. */
@@ -1750,14 +1655,12 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         renderMode()
         renderRobot()
         renderAdbDot()
-        renderWifiStatus()
+        renderNetwork()
         refreshSync()
         renderAccount()
         refreshSite()
         refreshMealie()
         refreshTandoor()
-        renderMqttBox()
-        a.app.homeAssistant.listener = { s -> if (::mqttStatus.isInitialized) mqttStatus.text = s }
         // Changement de robot : les recettes sont refiltrées, puis cet écran se met à jour.
         unsubRecipes = a.app.recipes.onChange { renderRobot(); refreshSync(); refreshSite(); refreshMealie(); refreshTandoor() }
         unsubSync = SyncProgress.onChange { refreshSync() }
@@ -1807,13 +1710,10 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         unsubMealie = null
         unsubTandoor?.invoke()
         unsubTandoor = null
-        a.app.homeAssistant.listener = null
     }
 
     override fun onKeyboard(visible: Boolean) {
         if (visible && family == Family.ADVANCED && (host.hasFocus() || port.hasFocus())) Ui.revealInScroll(pane, twinBox, applyRow, 10)
-        if (visible && family == Family.PHONE && (mqttHost.hasFocus() || mqttPort.hasFocus() || mqttUser.hasFocus() || mqttPass.hasFocus() || mqttTopic.hasFocus()))
-            Ui.revealInScroll(pane, mqttHostRow, mqttTopicRow, 10)
     }
 
     override fun onSnapshot(s: Snapshot) {

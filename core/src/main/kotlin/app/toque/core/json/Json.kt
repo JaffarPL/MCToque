@@ -175,7 +175,8 @@ object Json {
             if (!real && digits in 1..18) return if (neg) -acc else acc
             val t = s.substring(start, i)
             return try {
-                if (real) t.toDouble() else t.toLong()
+                // « 1e999 » deviendrait l'infini, que [write] refuse : autant le refuser à la lecture.
+                if (real) t.toDouble().takeIf { it.isFinite() } ?: throw NumberFormatException() else t.toLong()
             } catch (e: NumberFormatException) {
                 throw ParseException("nombre invalide", start)
             }
@@ -291,7 +292,8 @@ fun Map<String, Any?>.double(key: String): Double? = when (val v = this[key]) {
     is Number -> v.toDouble()
     is String -> v.trim().replace(',', '.').toDoubleOrNull()
     else -> null
-}
+    // « NaN » ou « Infinity » écrits en texte par un site : pas une valeur, et [Json.write] les refuserait.
+}?.takeIf { it.isFinite() }
 
 fun Map<String, Any?>.bool(key: String): Boolean? = when (val v = this[key]) {
     is Boolean -> v

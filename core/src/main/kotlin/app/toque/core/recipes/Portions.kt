@@ -234,6 +234,9 @@ object Portions {
                 if (matched != null) break
             }
             if (matched == null) continue
+            // « 2/3 de la pâte » : une part de ce qu'il y a, quelle que soit la quantité.
+            if (qtyVal < 1 && firstNorm in PARTITIVE_PREP) continue
+            if (AT_A_TIME.containsMatchIn(text.substring(tailStart))) continue
 
             val number = scaleCountNum(qtyStr, matched.pieces, f, language)
             val toVal = QuantityLinks.parse(number) ?: qtyVal
@@ -289,7 +292,7 @@ object Portions {
 
     private fun precededByNonIngredient(text: String, start: Int): Boolean {
         var i = start - 1
-        while (i >= 0 && text[i].isWhitespace()) i--
+        while (i >= 0 && (text[i].isWhitespace() || text[i] == ':' || text[i] == '=')) i--
         if (i < 0) return false
         if (text[i] == '#' || text[i] == '°') return true
         val end = i + 1
@@ -332,7 +335,11 @@ object Portions {
             val sp = phrase.indexOf(' ')
             return if (sp < 0) agreeWordEn(phrase, from, to) else agreeWordEn(phrase.substring(0, sp), from, to) + phrase.substring(sp)
         }
-        return phrase
+        // Ailleurs, seulement les cuillerées et les pincées : « 1 cucharada » → « 2 cucharadas ».
+        val word = phrase.substringBefore(' ')
+        val (one, many) = SPOONS.firstOrNull { word.equals(it.first, true) || word.equals(it.second, true) } ?: return phrase
+        val right = if (to > 1.0) many else one
+        return if (right.equals(word, true)) phrase else (if (word[0].isUpperCase()) right.replaceFirstChar { it.uppercaseChar() } else right) + phrase.substring(word.length)
     }
 
     private fun agreeWord(word: String, from: Double, to: Double, language: String): String {
@@ -404,14 +411,16 @@ object Portions {
     private const val AMOUNTS_PAT = "(?:(?<![\\p{L}\\d.,/½¼¾⅓⅔–-])($QTY_PAT)($DASH))?($QTY_PAT)"
     /** « 500 g », « 1,5 l », « 1 000 g », « ½ l », « 150–200 g » ; pas « 24 cm », « 2 gousses » ni « 3 l'oignon ». */
     private val AMOUNT = Regex("$AMOUNTS_PAT\\s?(kg|mg|ml|cl|dl|g|l)(?![\\p{L}'’])", RegexOption.IGNORE_CASE)
-    private const val CULINARY_MOD = "(?:(?:big|small|large|heaped|heaping|level|generous|rounded|scant|flat|grosse?s?|petite?s?|große?n?|kleine?n?|gehäufte?n?|gestrichene?n?)\\s+)?"
+    private const val CULINARY_MOD = "(?:de\\s+)?(?:(?:big|small|large|heaped|heaping|level|generous|rounded|scant|flat|grosse?s?|petite?s?|große?n?|kleine?n?|gehäufte?n?|gestrichene?n?)\\s+)?"
     private const val CULINARY_UNITS_PAT =
         "tablespoons?|teaspoons?|tbsps?|tsps?|fl\\.?\\s*oz\\.?|ounces?|oz\\.?|pounds?|lbs?\\.?|cups?|pinches?|dashes?|" +
-            "cuillères?\\s+à\\s+(?:soupe|café)|c\\.\\s?à\\s?[sc]\\.|c\\.[sc]\\.|pincées?|" +
+            "cuillères?\\s+à\\s+(?:soupe|café)|c\\.\\s?à\\s?(?:soupe|café|[sc]\\.)|c\\.\\s?[sc]\\.|pincées?|" +
             "esslöffel|teelöffel|prisen?|" +
-            "cucharaditas?|cucharadas?|pizcas?|culleradetes?|cullerades?|" +
-            "cucchiaini?|cucchiaio|cucchiai|pizzichi?|pizzico|" +
-            "łyżeczk[ai]|łyżeczek|łyżk[ai]|łyżek|szczypt[ay]?"
+            "cucharaditas?|cucharadas?|cdtas?\\.?|cdas?\\.?|pizcas?|culleradet(?:a|es)|cullerad(?:a|es)|pessics?|" +
+            "colher(?:es)?\\s+de\\s+(?:sopa|chá|café)|pitadas?|" +
+            "cucchiain[oi]|cucchiaio|cucchiai|pizzichi?|pizzico|" +
+            "łyżeczk[ai]|łyżeczek|łyżk[ai]|łyżek|szczypt[ay]?|" +
+            "ст\\.\\s?л\\.|ч\\.\\s?л\\.|столов(?:а|і|их)\\s+лож(?:ка|ки|ок)|чайн(?:а|і|их)\\s+лож(?:ка|ки|ок)|щіпк[аи]|щіпок"
     private val CULINARY_UNIT_CI = Regex("^(?:$CULINARY_UNITS_PAT)$", RegexOption.IGNORE_CASE)
     private val CULINARY_CI = Regex(
         "(?<![\\p{L}\\d.,/½¼¾⅓⅔])(?:($QTY_PAT)($DASH))?($QTY_PAT)(\\s*$CULINARY_MOD)($CULINARY_UNITS_PAT)(?![\\p{L}'’])",
@@ -424,26 +433,51 @@ object Portions {
     private val COUNT_CANDIDATE = Regex(
         "(?<![\\p{L}\\d.,/½¼¾⅓⅔–-])(?:($QTY_PAT)($DASH))?($QTY_PAT)(?![\\p{L}\\d.,/½¼¾⅓⅔])",
     )
+    private val SPOONS = listOf(
+        "cucharada" to "cucharadas", "cucharadita" to "cucharaditas", "pizca" to "pizcas", "cullerada" to "cullerades",
+        "culleradeta" to "culleradetes", "pessic" to "pessics", "colher" to "colheres", "pitada" to "pitadas",
+        "cucchiaio" to "cucchiai", "cucchiaino" to "cucchiaini", "pizzico" to "pizzichi", "Prise" to "Prisen",
+    )
     private const val POLISH_CHARS = "ąćęłńśźżĄĆĘŁŃŚŹŻ"
-    private val NON_INGREDIENT_UNITS = setOf(
-        "min", "mins", "minute", "minutes", "sec", "secs", "second", "seconds", "seconde", "secondes",
-        "s", "h", "hr", "hrs", "hour", "hours", "heure", "heures", "std", "stunde", "stunden",
-        "cm", "mm", "m", "in", "inch", "inches", "deg", "degree", "degrees", "c", "f", "fl",
-        "cuillere", "cuilleres", "cuilleree", "cuillerees",
-        "percent", "time", "times", "fois", "mal", "x", "speed", "vitesse", "stufe", "step", "etape",
-        "portion", "portions", "serving", "servings", "person", "persons", "people", "pers", "personne", "personnes",
-        "piece", "pieces", "morceau", "morceaux", "half", "halves", "quarter", "quarters", "part", "parts", "batch", "batches",
+    private fun words(vararg lists: String): Set<String> =
+        lists.flatMapTo(HashSet()) { l -> l.split(' ').map(QuantityLinks::norm) }.apply { remove("") }
+
+    /**
+     * Après un nombre, ce qui dit que ce n'est pas une quantité à changer : durée, température, taille, nombre de
+     * fois, de parts ou de personnes, dans chaque langue de Toque écrite en lettres latines ([QuantityLinks.norm] ; ailleurs, seuls les poids et les
+     * cuillerées suivent). Un temps ne doit jamais suivre les portions.
+     */
+    private val NON_INGREDIENT_UNITS = words(
+        "min mins minute minutes sec secs second seconds seconde secondes s h hr hrs hour hours heure heures jour jours day days",
+        "std stunde stunden minuten sek sekunde sekunden tag tage tagen uhr",
+        "minuto minutos segundo segundos seg hora horas dia dias minut minuts segon segons hores minuti secondo secondi ora ore giorno giorni",
+        "minuta minuty sekund sekunda sekundy godz godzin godzina godziny dni dzien",
+        "cm mm m in inch inches centimetres centimètres centimetros centímetros centimetri zentimeter",
+        "deg degree degrees degré degrés grad grado grados grau graus gradi stopni stopnie c f fl",
+        "cuillère cuillères cuillerée cuillerées percent pourcent prozent",
+        "time times fois mal x vez veces vegada vegades volta volte vezes raz razy tour tours vuelta vueltas",
+        "speed vitesse stufe geschwindigkeit velocidad velocitat velocità velocidade prędkość step étape schritt paso pas passo krok",
+        "portion portions portionen ración raciones porción porciones ració racions porció porcions porzione porzioni porção porções dose porcja porcje porcji",
+        "serving servings person persons people personen pers personne personnes persona personas persones persone pessoa pessoas osób osoby osoba",
+        "piece pieces morceau morceaux stück stücke trozo trozos tros trossos pezzo pezzi pedaço pedaços kawałek kawałki kawałków",
+        "half halves quarter quarters part parts partie parties teil teile teilen parte partes parti część części mitades mitad batch batches",
     )
-    private val NON_INGREDIENT_PREFIX = setOf(
-        "step", "etape", "speed", "vitesse", "stufe", "level", "niveau", "no", "n", "number", "numero",
-        "setting", "mode", "program", "programme", "stage",
+    /** Juste avant un nombre, ce qui dit que c'est un réglage ou un rang. */
+    private val NON_INGREDIENT_PREFIX = words(
+        "step étape schritt paso pas passo krok stage",
+        "speed vitesse stufe geschwindigkeit velocidad velocitat velocità velocidade vel prędkość prędkości obroty turbo",
+        "level niveau nivel nivell livello nível poziom no n nr number numero número número setting mode program programme programm programa programma",
+        "temperature température temperatur temperatura bis",
     )
+    /** « 1 œuf à la fois » : un geste, pas une quantité. */
+    private val AT_A_TIME = Regex("^[^.;:!?\\n]{0,30}?(?:à la fois|at a time|auf einmal|a la vez|alla volta|de cada vez|cada vegada|na raz|за раз)", RegexOption.IGNORE_CASE)
     private val CLAUSE_BREAK = setOf(
         "and", "or", "then", "into", "onto", "with", "without", "for", "from", "until", "in", "on", "at", "to",
-        "et", "ou", "puis", "dans", "sur", "avec", "sans", "pour", "jusqu", "und", "oder", "mit", "ohne", "y", "o", "con", "en",
+        "et", "ou", "puis", "dans", "sur", "avec", "sans", "pour", "jusqu", "und", "oder", "mit", "ohne", "bis", "y", "o", "con", "sin", "en", "a", "hasta", "e", "i", "senza", "amb", "sense", "com", "sem", "ou",
+        "z", "bez", "oraz", "і", "та", "або", "без", "з",
     )
     private val PREP_STOP = setOf("of", "the", "a", "an", "more", "extra", "remaining", "other", "de", "du", "des", "la", "le", "les")
-    private val PARTITIVE_PREP = setOf("of", "de", "des")
+    private val PARTITIVE_PREP = setOf("of", "de", "des", "du", "d", "der", "vom", "von", "della", "del", "dell", "di", "da", "do")
     private val COUNT_CONTAINERS = setOf(
         "clove", "can", "tin", "stalk", "stick", "slice", "sprig", "leaf", "sheet", "bunch", "pack", "packet", "sachet",
         "jar", "bottle", "head", "bulb", "strip", "fillet", "rasher", "pod", "knob", "handful", "scoop",

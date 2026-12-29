@@ -242,4 +242,39 @@ class PortionsTest {
         assertEquals("Ajouter 4-6 œufs et mixer 10-15 min.", Portions.scaleText("Ajouter 2-3 œufs et mixer 10-15 min.", 2.0, "fr", eggs))
         assertEquals("Cuire 2-3 min les 4 œufs.", Portions.scaleText("Cuire 2-3 min les 2 œufs.", 2.0, "fr", eggs))
     }
+
+    /** Un temps, une vitesse, un nombre de fois ou de parts ne suit jamais les portions, même à côté de l'ingrédient. */
+    @Test fun timesSpeedsAndSharesAreNeverScaled() {
+        fun left(language: String, item: Ingredient, vararg texts: String) {
+            for (text in texts) assertEquals(text, Portions.scaleText(text, 2.0, language, listOf(item)))
+        }
+        left("es", Ingredient("4", "", "huevos"), "Batir 3 minutos los huevos.", "Batir los huevos 3 minutos a velocidad 4.", "A velocidad 4 los huevos.",
+            "Pulsar 3 veces los huevos.", "Turbo 2 los huevos", "Cortar en 4 trozos los huevos.", "Velocidad: 3 huevos")
+        left("it", Ingredient("4", "", "uova"), "Montare 3 minuti le uova.", "Velocità 4 uova", "Cuocere 2 ore le uova.")
+        left("de", Ingredient("4", "", "Eier"), "3 Minuten die Eier schlagen.", "Stufe 4 Eier", "2 Mal Eier wenden", "Geschwindigkeit 3 Eier")
+        left("ca", Ingredient("4", "", "ous"), "Batre 3 minuts els ous.", "Velocitat 4 ous")
+        left("pt-PT", Ingredient("4", "", "ovos"), "Bater 3 minutos os ovos.", "Velocidade 4 ovos")
+        left("pl", Ingredient("4", "", "jajka"), "Ubijać 3 minuty jajka.", "Prędkość 4 jajka")
+        left("uk", Ingredient("4", "", "яйця"), "Збивати 3 хвилини яйця.", "Швидкість 4 яйця")
+        left("fr", Ingredient("4", "", "œufs"), "Battre 3 minutes les œufs.", "Vitesse 4 œufs", "Ajouter 1 œuf à la fois.", "Couper en 4 parts les œufs.")
+        left("fr", Ingredient("1", "", "pâte feuilletée"), "Étaler 2/3 de la pâte.", "Garder ½ de la pâte.")
+        left("en", Ingredient("4", "", "eggs"), "Add 1 egg at a time.", "Beat for 3 minutes the eggs.")
+    }
+
+    /** Ce que disent de vraies recettes : la quantité suit, le reste non. */
+    @Test fun ordinarySentencesAreScaled() {
+        fun check(language: String, items: List<Ingredient>, from: String, to: String) =
+            assertEquals(to, Portions.scaleText(from, 2.0, language, items))
+        check("es", listOf(Ingredient("4", "", "huevos talla L"), Ingredient("1", "", "pizca de sal")),
+            "Pon en el vaso los 4 huevos, los 180 g de azúcar y 1 pizca de sal, y programa 3 minutos a velocidad 4.",
+            "Pon en el vaso los 8 huevos, los 360 g de azúcar y 2 pizcas de sal, y programa 3 minutos a velocidad 4.")
+        check("fr", listOf(Ingredient("2", "", "tomates"), Ingredient("2", "gousses", "ail"), Ingredient("¼", "c. à café", "cannelle")),
+            "Couper 2 tomates en 4, ajouter 2 gousses d'ail et ¼ de c. à café de cannelle.",
+            "Couper 4 tomates en 4, ajouter 4 gousses d'ail et ½ de c. à café de cannelle.")
+        check("pt-PT", emptyList(), "Junte 1 colher de sopa de azeite e 2 colheres de chá de sal.", "Junte 2 colheres de sopa de azeite e 4 colheres de chá de sal.")
+        check("uk", emptyList(), "Додайте 2 ст. л. олії та 1 ч. л. солі, 3 хвилини.", "Додайте 4 ст. л. олії та 2 ч. л. солі, 3 хвилини.")
+        check("it", emptyList(), "Metti 1 cucchiaio d'olio e ½ cucchiaino di sale.", "Metti 2 cucchiai d'olio e 1 cucchiaino di sale.")
+        check("es", emptyList(), "Añade 1 cda. de aceite y ½ cdta. de sal.", "Añade 2 cda. de aceite y 1 cdta. de sal.")
+        check("fr", listOf(Ingredient("300", "", "grammes de carottes")), "Mettre 300 grammes de carottes.", "Mettre 600 grammes de carottes.")
+    }
 }
