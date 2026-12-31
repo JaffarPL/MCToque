@@ -33,6 +33,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -135,6 +136,8 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     internal val builds = AtomicInteger()
     internal var beforeFullLoad: (() -> Unit)? = null
     internal var afterBackfillChunk: ((Int) -> Unit)? = null
+    /** Essais : appelé par le premier chargement une fois sa liste publiée, avant que la suite soit remise sur le fil. */
+    internal var afterFirstIndex: (() -> Unit)? = null
     /** Essais : crochets pour simuler une écriture en échec et vérifier le fil du préchargement des adaptations. */
     internal var beforeUserWrite: ((String) -> Unit)? = null
     internal var onAdjustmentsLoad: ((Thread) -> Unit)? = null
@@ -189,14 +192,14 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
             publish(legacyIndex(db), snap)
             usedFallback = true
             log?.write("recettes", "catalogue prêt en ${since(loadStartMs)} (${index.entries.size} recettes, index de secours : $error)")
-            exec.execute { scanImages() }
+            thenOnExec { scanImages() }
             return
         }
         usedFallback = false
         publish(light, snap)
         val note = if (prepared > 0) ", $prepared fiches préparées pour la recherche" else ""
         log?.write("recettes", "catalogue prêt en ${since(loadStartMs)} (${light.entries.size} recettes$note)")
-        exec.execute {
+        thenOnExec {
             scanImages()
             try {
                 beforeFullLoad?.invoke()
@@ -207,6 +210,21 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
             } catch (e: Exception) {
                 log?.write("recettes", "recherche complète impossible : $e")
             }
+        }
+    }
+
+    /**
+     * La suite du premier chargement, remise derrière ce qui attend déjà sur le fil. Dépôt fermé entre-temps
+     * ([close], dans les essais) : le fil n'accepte plus rien et il n'y a plus rien à charger. Sans cela le
+     * refus sortait du fil comme une exception non rattrapée, et le gestionnaire de plantage de l'application
+     * arrêtait le processus.
+     */
+    private fun thenOnExec(next: () -> Unit) {
+        afterFirstIndex?.invoke()
+        try {
+            exec.execute(next)
+        } catch (e: RejectedExecutionException) {
+            if (!exec.isShutdown) throw e
         }
     }
 
@@ -287,7 +305,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
             db.execSQL("CREATE TABLE IF NOT EXISTS $SUMMARIES (id TEXT PRIMARY KEY, ok INTEGER NOT NULL, title TEXT NOT NULL, " +
                 "norm_title TEXT NOT NULL, category TEXT NOT NULL, tags TEXT NOT NULL, minutes INTEGER NOT NULL, image TEXT NOT NULL, " +
                 "machine_steps INTEGER NOT NULL, rating REAL NOT NULL, rating_count INTEGER NOT NULL, language TEXT NOT NULL, " +
-                "source TEXT NOT NULL, head TEXT NOT NULL, body TEXT NOT NULL, robots TEXT NOT NULL)")
+                "source TEXT NOT NULL, head TEXT NOT NULL, body TEXT NOT NULL, robots TEXT NOT NULL, author TEXT NOT NULL)")
             // Toute écriture dans recipes (y compris par une version plus ancienne de Toque) efface la fiche.
             db.execSQL("CREATE TRIGGER IF NOT EXISTS ${SUMMARIES}_ins AFTER INSERT ON recipes BEGIN DELETE FROM $SUMMARIES WHERE id = NEW.id; END")
             db.execSQL("CREATE TRIGGER IF NOT EXISTS ${SUMMARIES}_upd AFTER UPDATE ON recipes BEGIN DELETE FROM $SUMMARIES WHERE id = OLD.id OR id = NEW.id; END")
@@ -379,6 +397,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         v.put("head", ix.head)
         v.put("body", ix.body)
         v.put("robots", robots)
+        v.put("author", e.author)
         db.insertWithOnConflict(SUMMARIES, null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
@@ -387,7 +406,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         val v = ContentValues()
         v.put("id", id)
         v.put("ok", 0)
-        for (k in listOf("title", "norm_title", "category", "tags", "image", "language", "source", "head", "body", "robots")) v.put(k, "")
+        for (k in listOf("title", "norm_title", "category", "tags", "image", "language", "source", "head", "body", "robots", "author")) v.put(k, "")
         for (k in listOf("minutes", "machine_steps", "rating_count")) v.put(k, 0)
         v.put("rating", 0.0)
         db.insertWithOnConflict(SUMMARIES, null, v, SQLiteDatabase.CONFLICT_REPLACE)
@@ -399,7 +418,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
      */
     private fun readSummaries(db: SQLiteDatabase, withBody: Boolean): List<IndexedRecipe> {
         val out = ArrayList<IndexedRecipe>()
-        val cols = "rowid, id, title, norm_title, category, tags, minutes, image, machine_steps, rating, rating_count, language, source, head, robots" +
+        val cols = "rowid, id, title, norm_title, category, tags, minutes, image, machine_steps, rating, rating_count, language, source, head, robots, author" +
             if (withBody) ", body" else ""
         val active = RobotProfiles.active
         val robot = " " + active.id + " "
@@ -428,8 +447,8 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
                     val e = SearchIndex.Entry(c.getString(1), c.getString(2), c.getString(4),
                         if (tags.isEmpty()) emptyList() else tags.split('\n'), false,
                         source,
-                        c.getInt(6), c.getString(7), c.getInt(8), c.getString(3), c.getDouble(9), c.getInt(10), c.getString(11))
-                    out += IndexedRecipe(e, c.getString(13), if (withBody) c.getString(15) else "")
+                        c.getInt(6), c.getString(7), c.getInt(8), c.getString(3), c.getDouble(9), c.getInt(10), c.getString(11), c.getString(15))
+                    out += IndexedRecipe(e, c.getString(13), if (withBody) c.getString(16) else "")
                 }
             }
             if (n < CHUNK) break
@@ -732,7 +751,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     /**
      * Remplace tout le catalogue Lidl par l'import du jour (miroir de l'appli d'origine).
      * Les favoris sont conservés ; ceux marqués dans l'appli d'origine sont ajoutés.
-     * Les recettes perso, celles de la communauté (toqueapp.org) et celles de Mealie restent.
+     * Les recettes perso, celles de la communauté (toqueapp.org), de Mealie et de Tandoor restent.
      */
     fun replaceAll(recipes: List<Recipe>) {
         exec.submit { replaceAllNow(recipes) }.get()
@@ -743,7 +762,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         val before = titles(db)
         db.beginTransaction()
         try {
-            db.delete("recipes", "id NOT LIKE ? AND id NOT LIKE ? AND id NOT LIKE ?",
+            db.delete("recipes", "id NOT LIKE ? AND id NOT LIKE ? AND id NOT LIKE ? AND id NOT LIKE ?",
                 arrayOf(UserRecipes.ID_PREFIX + "%", CommunityRecipes.ID_PREFIX + "%", MealieRecipes.ID_PREFIX + "%", TandoorRecipes.ID_PREFIX + "%"))
             cacheVersion.incrementAndGet()
             recipeCache.evictAll()
@@ -913,15 +932,27 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         }
     }
 
+    /**
+     * Efface l'image [name] d'une recette perso (créée par l'IA ou envoyée d'un téléphone) si plus aucune recette ne
+     * la montre : « Ma version » garde celle de l'originale. À appeler après [saveUser] ou [deleteUser] : lu dans la
+     * base derrière leur écriture, recettes masquées comprises.
+     */
+    fun removeUnusedImage(name: String) {
+        if (!app.toque.core.ai.AiRecipes.isImage(name) && !PHONE_IMAGE.matches(name)) return
+        exec.execute {
+            val shown = helper.readableDatabase.rawQuery("SELECT 1 FROM recipes WHERE instr(json, ?) > 0 LIMIT 1", arrayOf(name))
+                .use { it.moveToFirst() }
+            if (shown) return@execute
+            imageNames -= name
+            File(imagesDir, name).delete()
+        }
+    }
+
     /** Supprime une recette perso, avec sa note, ses corrections, son favori et ses cuissons. */
     fun deleteUser(id: String) {
         if (!UserRecipes.isUser(id)) return
-        // L'image créée par l'IA pour cette recette part avec elle (les photos des autres sources ont leur propre ménage).
-        val aiImage = try { get(id)?.image.orEmpty() } catch (_: Exception) { "" }
-        if (app.toque.core.ai.AiRecipes.isImage(aiImage)) {
-            imageNames -= aiImage
-            exec.execute { File(imagesDir, aiImage).delete() }
-        }
+        // Son image créée par l'IA ou envoyée d'un téléphone part avec elle (les photos des autres sources ont leur propre ménage).
+        val image = try { get(id)?.image.orEmpty() } catch (_: Exception) { "" }
         cacheVersion.incrementAndGet()
         recipeCache.remove(id)
         adjustmentsTouched += id
@@ -937,6 +968,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
                 db.endTransaction()
             }
         }
+        removeUnusedImage(image)
     }
 
     /** Un changement de recette perso : noté en attente, appliqué à l'index en mémoire, puis écrit par [write]. */
@@ -1140,6 +1172,9 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     }
 
     companion object {
+        /** Début du nom d'une photo envoyée d'un téléphone. */
+        const val PHONE_PHOTO = "photo-"
+        private val PHONE_IMAGE = Regex(PHONE_PHOTO + UserRecipes.ID_PREFIX + "[A-Za-z0-9_-]*-\\d+\\.jpg")
         private const val CONNECT_SUPPLEMENT = "mc-connect-smart"
 
         /** Fiches courtes et mots de recherche ; le numéro suit celui du découpage ([SearchWords.VERSION]). */

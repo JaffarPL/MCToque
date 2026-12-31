@@ -19,6 +19,7 @@ import app.toque.Prefs
 import app.toque.TimeSync
 import app.toque.adb.AdbWifi
 import app.toque.adb.AdbWifiJob
+import app.toque.companion.LanAddress
 import app.toque.companion.RobotCompanion
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
@@ -102,6 +103,9 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private lateinit var modeDot: View
     /** Point vert sur la case « ADB par Wi-Fi » de « Avancé » quand il est ouvert. */
     private lateinit var adbDot: View
+    /** Points sur les cases « Wi-Fi » (vert : une adresse, ambre : aucune) et « Home Assistant » (activé) de « Téléphone ». */
+    private lateinit var wifiDot: View
+    private lateinit var haDot: View
     private lateinit var modeText: TextView
     private var unsubCompanion: (() -> Unit)? = null
     private var settingTime = false
@@ -130,6 +134,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private lateinit var aiCosts: TextView
     private lateinit var aiImageCosts: TextView
     private lateinit var aiDiets: TextView
+    private lateinit var aiTidy: TextView
 
     override fun build(): View {
         val root = Ui.horizontal(c, Gravity.TOP)
@@ -303,6 +308,23 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         // L'image de l'anneau se prépare déjà (une fois par processus) : la roue s'ouvre complète.
         AccentWheel.Ring.get(Ui.u(AccentWheelScreen.RING)) {}
 
+        group(p, tr("Accueil"))
+        val greetRow = Ui.horizontal(c)
+        val greetField = field(a.prefs.greetingName, tr("Prénom"))
+        // Le salut tient sur une ligne au-dessus de l'heure.
+        greetField.filters = arrayOf(android.text.InputFilter.LengthFilter(Prefs.GREETING_MAX))
+        greetField.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
+        fun saveGreeting() {
+            a.hideKeyboard()
+            a.prefs.greetingName = greetField.text.toString().trim()
+            a.toast(tr("Prénom enregistré"), Ui.OK)
+        }
+        greetField.setOnEditorActionListener { _, _, _ -> saveGreeting(); true }
+        greetRow.addView(greetField, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { rightMargin = Ui.u(10) })
+        greetRow.addView(Ui.button(c, tr("Enregistrer"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 52, textSize = 18f) { saveGreeting() })
+        p.addView(greetRow, Ui.lp(t = 8))
+        p.addView(hint(tr("Affiché sur l'écran d'accueil (« Bonjour, … »). Laissez vide pour masquer.")), Ui.lp(t = 4, b = 8))
+
         group(p, tr("Veille"))
         // Le délai au repos, et ce que fait l'écran pendant un programme : sur leur écran.
         p.addView(link(tr("Veille de l'écran")) { a.push(StandbyScreen(a)) })
@@ -424,6 +446,14 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         p.addView(choice(tr("Modèle d'image"), dropdown(s.imageProvider.image.map { it to it }, s.imageModel) { s.imageModel = it }))
         p.addView(choice(tr("Qualité de l'image"), dropdown(listOf("low" to tr("Basse"), "medium" to tr("Moyenne"), "high" to tr("Haute")),
             s.imageQuality) { s.imageQuality = it }))
+        // Ce que le robot a retenu de la liste de courses rangée par l'IA, et de quoi l'oublier.
+        group(p, tr("Liste de courses"))
+        aiTidy = hint("")
+        p.addView(aiTidy, Ui.lp(b = 4))
+        p.addView(link(tr("Oublier les rayons et les regroupements")) {
+            a.confirm(tr("Oublier les rayons et les regroupements ?"), tr("La liste de courses n'est plus rangée par rayon, et plus rien n'est réuni d'office. Ce qui est déjà réuni sur la liste le reste."),
+                tr("Oublier"), icon = Icon.Kind.CART) { a.app.plan.forgetTidy(); refreshAi() }
+        })
         group(p, tr("Coûts estimés"))
         aiCosts = hint("")
         p.addView(aiCosts, Ui.lp(b = 6))
@@ -479,6 +509,9 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         val diets = app.toque.core.ai.AiDiets.of(s.diets)
         aiDiets.text = if (diets.isEmpty()) tr("Aucune contrainte : les recettes IA ne suivent aucun régime particulier.")
             else diets.joinToString(" · ") { it.label }
+        val memory = a.app.plan.memory
+        aiTidy.text = tr("Le bouton de la liste de courses envoie les noms des articles au fournisseur du texte, qui dit leur rayon et propose les lignes à réunir. Retenu sur le robot : le rayon de %d produits, %d regroupements.",
+            memory.sections.size, memory.joins)
         // Pas de prix par image dans la documentation de ces modèles : le tarif au jeton, et le coût réel de la dernière.
         val last = s.lastImageCost
         aiImageCosts.text = tr("Image : %.2f USD par million de jetons d'image ; le coût d'une image dépend de la qualité choisie.",
@@ -726,6 +759,14 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         p.addView(toggle(tr("Tare automatique aux étapes de pesée des recettes"), a.prefs.autoTareSteps) { a.prefs.autoTareSteps = it }, Ui.lp(t = 8))
         p.addView(hint(tr("En passant à une étape « Pesez… », la balance repart de zéro : seul ce que vous ajoutez est compté. Jamais pendant un programme.")),
             Ui.lp(t = 4, b = 8))
+        line(p)
+        p.addView(toggle(tr("Prévenir avant de passer une étape non terminée"), a.prefs.warnSkipIncomplete) { a.prefs.warnSkipIncomplete = it }, Ui.lp(t = 8))
+        p.addView(hint(tr("Demande confirmation sur « Suivant » si l'étape machine n'a pas encore tourné ou si l'ingrédient n'a pas encore été pesé.")),
+            Ui.lp(t = 4, b = 8))
+        line(p)
+        p.addView(toggle(tr("Confirmer les réglages importés avant de lancer"), a.prefs.confirmImportedSteps) { a.prefs.confirmImportedSteps = it }, Ui.lp(t = 8))
+        p.addView(hint(tr("Affiche « J'ai vérifié ce réglage » avant chaque étape machine importée. Les contrôles de sécurité du robot restent toujours actifs.")),
+            Ui.lp(t = 4, b = 8))
         // Vapeur : seulement sur un robot qui mesure la température du bol (le Smart garde son propre programme).
         if (a.prefs.robot.capabilities.measuresTemperature) {
             line(p)
@@ -911,6 +952,34 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
             if (comp != null) comp.setRemoteStart(on) else a.prefs.remoteStart = on
         }, Ui.lp(t = 8))
         p.addView(hint(tr("Un téléphone appairé peut lancer une cuisson manuelle, couvercle fermé et bol en place.")), Ui.lp(t = 4, b = 8))
+
+        line(p)
+        // Le réseau du robot : sa puce Wi-Fi, et l'état publié pour Home Assistant, chacun sur son écran.
+        val net = Ui.horizontal(c)
+        val wifi = tile("Wi-Fi") { a.push(WifiScreen(a)) }
+        wifiDot = dot(wifi)
+        val ha = tile("Home Assistant") { a.push(HomeAssistantScreen(a)) }
+        haDot = dot(ha)
+        net.addView(wifi, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { rightMargin = Ui.u(8) })
+        net.addView(ha, LinearLayout.LayoutParams(0, Ui.u(52), 1f))
+        p.addView(net, Ui.lp(t = 8, b = 8))
+        renderNetwork()
+    }
+
+    /** Un point avant le chevron d'une case de réglage. */
+    private fun dot(tile: LinearLayout): View = View(c).also {
+        it.background = Ui.round(Ui.OK, 5f)
+        tile.addView(it, tile.childCount - 1, LinearLayout.LayoutParams(Ui.u(10), Ui.u(10)).apply { rightMargin = Ui.u(10) })
+    }
+
+    /** L'état des deux cases, sans rien demander au système (l'adresse seule dit que le Wi-Fi est là). */
+    private fun renderNetwork() {
+        if (!::wifiDot.isInitialized) return
+        val ok = !LanAddress.ipv4().isNullOrEmpty()
+        wifiDot.background = Ui.round(if (ok) Ui.OK else Ui.WARN, 5f)
+        wifiDot.contentDescription = if (ok) tr("Connecté") else tr("Wi-Fi déconnecté")
+        haDot.contentDescription = tr("Activé")
+        haDot.visibility = if (a.prefs.mqttEnabled) View.VISIBLE else View.GONE
     }
 
     private fun languageAndTimePage(p: LinearLayout) {
@@ -1056,8 +1125,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
                 val t = tile(tool.first, tool.second)
                 if (tool.first == adb) {
                     // Un point tant qu'ADB par Wi-Fi est ouvert, d'après le dernier état lu (aucune commande root ici).
-                    adbDot = View(c).apply { background = Ui.round(Ui.OK, 5f); contentDescription = tr("Activé") }
-                    t.addView(adbDot, t.childCount - 1, LinearLayout.LayoutParams(Ui.u(10), Ui.u(10)).apply { rightMargin = Ui.u(10) })
+                    adbDot = dot(t).apply { contentDescription = tr("Activé") }
                 }
                 two.addView(t, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { if (i == 0 && pair.size > 1) rightMargin = Ui.u(8) })
             }
@@ -1587,6 +1655,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         renderMode()
         renderRobot()
         renderAdbDot()
+        renderNetwork()
         refreshSync()
         renderAccount()
         refreshSite()

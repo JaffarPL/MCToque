@@ -36,6 +36,7 @@ import app.toque.recipes.Reviews
 import app.toque.ui.Icon
 import app.toque.ui.ImageLoader
 import app.toque.ui.MainActivity
+import app.toque.ui.PlanCard
 import app.toque.ui.Screen
 import app.toque.ui.Ui
 
@@ -176,6 +177,15 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
             reviewsBox.addView(reviewsState, Ui.lp(t = 10))
             addTab(Tab.REVIEWS, tr("Avis"), recipe.ratingCount, reviewsBox)
         }
+        // Au bout de la ligne des onglets : poser la recette sur un jour, ou prendre ses ingrédients dans la liste de courses.
+        tabsRow.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(0, 1, 1f))
+        val plan = FrameLayout(c)
+        plan.addView(Icon(c, Icon.Kind.CALENDAR, Ui.TEXT), Ui.flp(Ui.u(24), Ui.u(24), Gravity.CENTER))
+        plan.background = Ui.pressable(Ui.round(Ui.SURFACE2, 24f, Ui.STROKE, 1f), 24f)
+        plan.contentDescription = tr("Planifier")
+        plan.isClickable = true
+        plan.setOnClickListener { PlanCard.show(a, recipe) }
+        tabsRow.addView(plan, LinearLayout.LayoutParams(Ui.u(48), Ui.u(48)))
         card.addView(tabsRow)
         card.addView(paneBox, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
         // Assistant IA prêt (cloud activé, clé enregistrée) seulement : sinon la fiche reste celle d'avant.
@@ -406,7 +416,7 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
         val apply = { save(adjustments.withServings(to, recipe.servings)) }
         if (shown.servings != recipe.servings || to == recipe.servings) { apply(); return }
         a.confirm(tr("Changer le nombre de personnes ?"),
-            tr("Toque recalcule les quantités et les pesées, mais pas les temps, les vitesses ni les températures, ni les nombres écrits dans les étapes (œufs, cuillerées). Certaines recettes s'adaptent mal : vapeur (gardez au moins 500 g d'eau dans le bol), pâtes à pétrir, pâtisserie, cuissons longues. Surveillez la cuisson et le remplissage du bol."),
+            tr("Toque recalcule les quantités et les pesées, mais pas les temps, les vitesses ni les températures. Dans le texte des étapes, fiez-vous à la liste des ingrédients en cas de doute. Certaines recettes s'adaptent mal : vapeur (gardez au moins 500 g d'eau dans le bol), pâtes à pétrir, pâtisserie, cuissons longues. Surveillez la cuisson et le remplissage du bol."),
             tr("Adapter")) { apply() }
     }
 

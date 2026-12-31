@@ -365,7 +365,7 @@ section 5.
 | param | default | values |
 |---|---|---|
 | `q` | "" | free text, ≤ 100 characters (tolerant search: accents, plurals, typos) |
-| `filter` | `all` | `all`, `recent`, `frequent`, `favorites`, `user`, `community`, `lidl_community`, `imported`, `mealie`, `quick`, `category` |
+| `filter` | `all` | `all`, `recent`, `frequent`, `favorites`, `user`, `community`, `lidl_community`, `imported`, `mealie`, `tandoor`, `vegetarian`, `quick`, `category` |
 | `category` | — | with `filter=category` only (required then): a category name, 1–100 characters, no control character |
 | `offset` | 0 | 0–100000 |
 | `limit` | 20 | clamped to 1–50 (the phone asks 48) |
@@ -391,7 +391,9 @@ A category that no longer exists gives an empty page, not an error. Reply:
  "filters":[{"filter":"all"},{"filter":"recent"},{"filter":"frequent"},{"filter":"favorites"},{"filter":"user"},
   {"filter":"quick"},{"filter":"category","category":"Desserts"},{"filter":"category","category":"Soupes"}]}
 ```
-`user`: the robot owner's own recipe ("Ma recette"). `rating`: average out of 5, 0 if none. Errors:
+`user`: the robot owner's own recipe ("Ma recette"). `rating`: average out of 5, 0 if none. Two fields are there only
+when they say something (Toque 0.17.0 or later): `"author"`, and `"vegetarian":true` when the category or a label of the
+recipe says vegetarian or vegan. Errors:
 `400 bad_request` for a bad parameter (unknown `filter`, `category` missing, empty or too long with
 `filter=category`, `category` given with another filter).
 
@@ -402,7 +404,7 @@ toqueapp.org (a phone that does not know this filter drops the entry: those reci
 in the search). When the catalogue contains contributions from members of monsieur-cuisine.com,
 `lidl_community` selects those contributions and `imported` selects official Lidl recipes and
 imports from the stock app. Each is also available when selected. Older clients skip unknown
-filters. The remaining filters include `quick` and up to 30 categories, alphabetical
+filters. `vegetarian` comes when at least one recipe carries such a label. The remaining filters include `quick` and up to 30 categories, alphabetical
 (accents ignored). Each entry is exactly the `filter` (and `category`) to send back. The phone shows
 the fixed ones with its own translations (same French keys as the robot) and category names as
 they are, and skips a `filter` it does not know. Why on the first page rather than a route of its
@@ -1056,7 +1058,7 @@ differ, so compute countdowns from the moment the response arrived, not from `se
 | `motorOn`, `heaterOn` | reported by the base |
 | `turbo` | a Turbo press is running |
 | `tempKnown` | the base is measuring the temperature right now. Written only when `false`: absent means `true` (the Connect, an older robot). `false` on the Smart outside a heating (its base measures only while heating, and during a heated job) and on a Connect in deep sleep (`standby`): `tempC` is then not a measurement, do not show it. Read it together with `hasSample` |
-| `weightValid` | `weightG` is a real weighing: link `READY`, a sample, scale state normal, motor and Turbo stopped (with the blade turning, the Connect's base sends 0), base not in deep sleep (`standby`). Written only when `false`: absent means `true` (or an older robot). Toque 0.12.0 or later |
+| `weightValid` | `weightG` is a real weighing: link `READY`, a sample, scale state normal, motor and Turbo stopped, and the blade still for at least 1 s (with the blade turning, the Connect's base sends 0), base not in deep sleep (`standby`). Written only when `false`: absent means `true` (or an older robot). Toque 0.12.0 or later |
 | `heating` | Toque asks the base to heat right now: a job runs (`RUNNING`, not paused) and its setting has a temperature, no fault. Prefer it to `heaterOn`, which the base also reports during programs that do not heat. Always written by Toque 0.12.0 or later; absent: an older robot, fall back on `heaterOn` |
 | `standby` | the Connect's base is in deep sleep (the robot's setting « Extinction totale »): it has cut its relays and may not answer, and nothing starts until the robot's screen is touched. `link` stays `READY`; the measurements date from before the sleep, so `tempKnown` and `weightValid` are `false`, and `can.start` is refused with the code `standby`. Sleep and wake-up each make a new revision. Written only when `true`: absent means awake, or a robot that does not say it (Toque 0.13.0 has the deep sleep and says nothing here) |
 | `speedLevel` | speed level reported by the base (0 to 10), from the measured blade speed; on a base that does not measure it, the requested speed it echoes. The requested speed stays `job.speed`. A change makes a telemetry revision (like `tempC`). Always written by Toque 0.14.0 or later; absent: an older robot |

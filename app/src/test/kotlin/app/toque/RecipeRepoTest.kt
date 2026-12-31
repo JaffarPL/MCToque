@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import android.os.Looper
 import app.toque.core.mealie.MealieRecipes
+import app.toque.core.recipes.CommunityRecipes
 import app.toque.core.recipes.Ingredient
 import app.toque.core.recipes.IngredientGroup
 import app.toque.core.recipes.Recipe
@@ -17,8 +18,10 @@ import app.toque.core.recipes.SearchIndex
 import app.toque.core.recipes.Step
 import app.toque.core.recipes.StepMachine
 import app.toque.core.recipes.StepProgram
+import app.toque.core.recipes.UserRecipes
 import app.toque.core.recipes.SearchWords
 import app.toque.core.robot.RobotProfiles
+import app.toque.core.tandoor.TandoorRecipes
 import app.toque.recipes.RecipeRepo
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -35,6 +38,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 
 /**
@@ -197,6 +201,47 @@ class RecipeRepoTest {
         assertTrue(changes >= 1)
         for (q in queries) assertEquals("« $q »", ids(ref.search(q)), ids(repo.index.search(q)))
         assertEquals(ids(ref.withIngredients(listOf("riz", "citron"))), ids(repo.index.withIngredients(listOf("riz", "citron"))))
+    }
+
+    /**
+     * Un dépôt fermé pendant son premier chargement (un essai qui n'attend que la liste) : le fil n'accepte plus
+     * la suite, et ce refus ne doit pas en sortir comme une exception non rattrapée. Avec le gestionnaire de
+     * plantage de l'application, elle arrêtait le processus, et toute la suite d'essais avec lui.
+     */
+    @Test fun closingDuringTheFirstLoadIsNotACrash() {
+        oldDatabase(catalogue(40), emptyList(), emptyMap(), emptyMap())
+        val repo = newRepo()
+        val listed = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val worker = AtomicReference<Thread>()
+        repo.afterFirstIndex = {
+            worker.set(Thread.currentThread())
+            listed.countDown()
+            resume.await(20, TimeUnit.SECONDS)
+        }
+        val uncaught = AtomicReference<Throwable>()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught.compareAndSet(null, e) }
+        try {
+            repo.load()
+            assertTrue("liste publiée", listed.await(20, TimeUnit.SECONDS))
+            // close() attend le fil : lancé à part, il en est à cette attente quand l'arrêt est demandé.
+            val closer = Thread { repo.close() }.apply { start() }
+            waitFor("arrêt demandé") { closer.state == Thread.State.TIMED_WAITING }
+            resume.countDown()
+            closer.join(20_000)
+            assertFalse("dépôt fermé", closer.isAlive)
+            // Le fil a fini, gestionnaire d'exception compris.
+            worker.get().join(20_000)
+            assertFalse(worker.get().isAlive)
+            assertNull("exception sortie du fil des recettes : ${uncaught.get()}", uncaught.get())
+            // La liste était prête ; la recherche complète n'a simplement pas eu lieu.
+            assertTrue(repo.loaded)
+            assertFalse(repo.index.full)
+        } finally {
+            resume.countDown()
+            Thread.setDefaultUncaughtExceptionHandler(previous)
+        }
     }
 
     @Test fun loadTwiceBuildsOnce() {
@@ -382,6 +427,41 @@ class RecipeRepoTest {
         assertEquals("à refaire", third.adjustmentsOf(id).note)
     }
 
+    /** La photo envoyée d'un téléphone part avec sa recette, sauf si une copie (« Ma version ») la montre encore. */
+    @Test fun aPhonePhotoLeavesWithTheLastRecipeThatShowsIt() {
+        val repo = newRepo()
+        val photo = "photo-perso-tarte-1766600000000.jpg"
+        val file = java.io.File(repo.imagesDir, photo).apply { writeText("jpeg") }
+        repo.photoSaved(photo)
+        val tarte = Recipe(id = "perso-tarte", title = "Tarte", image = photo, source = RecipeSource.USER, steps = listOf(Step("Cuire.")))
+        val copy = tarte.copy(id = "perso-tarte-2", title = "Ma tarte")
+        repo.saveUser(tarte)
+        // Copie puis suppression sans attendre : l'index ne connaît pas encore la copie.
+        repo.saveUser(copy)
+        repo.deleteUser(tarte.id)
+        assertEquals(setOf(copy.id), repo.ids())
+        assertTrue("la copie garde la photo", file.exists())
+
+        repo.deleteUser(copy.id)
+        assertEquals(emptySet<String>(), repo.ids())
+        assertFalse(file.exists())
+    }
+
+    /** Deux recettes à la même photo supprimées coup sur coup : la photo part. Une image d'une autre source reste. */
+    @Test fun imagesLeaveWithTheirRecipesAndNoOthers() {
+        val repo = newRepo()
+        fun file(name: String) = java.io.File(repo.imagesDir, name).apply { writeText("jpeg") }
+        fun mine(id: String, image: String) = Recipe(id = id, title = id, image = image, source = RecipeSource.USER, steps = listOf(Step("Cuire.")))
+        val photo = file("photo-perso-tarte-1766600000000.jpg")
+        val site = file("photo-123.jpg")
+        repo.upsertAll(listOf(Recipe(id = "web-1", title = "Du site", image = "https://exemple.invalid/photo-123.jpg", steps = listOf(Step("Cuire.")))))
+        for (r in listOf(mine("perso-a", photo.name), mine("perso-b", photo.name), mine("perso-c", site.name))) repo.saveUser(r)
+        for (id in listOf("perso-a", "perso-b", "perso-c")) repo.deleteUser(id)
+        assertEquals(setOf("web-1"), repo.ids())
+        assertFalse(photo.exists())
+        assertTrue(site.exists())
+    }
+
     @Test fun savingOwnRecipeNeverWaitsForTheIndex() {
         val list = catalogue(60)
         oldDatabase(list, emptyList(), emptyMap(), emptyMap())
@@ -471,11 +551,11 @@ class RecipeRepoTest {
 
     /**
      * Recettes filtrées par robot (comme la 0.8.0) avec les fiches courtes : la fiche dit quels robots
-     * savent faire la recette, calculé à son écriture. Le découpage des mots a changé (VERSION 2) : la
-     * table de la version 1 est effacée et refaite une fois, les tables de la personne restent intactes.
+     * savent faire la recette, calculé à son écriture. Le découpage des mots a changé (VERSION 3, l'auteur) :
+     * la table d'une version précédente est effacée et refaite une fois, les tables de la personne restent intactes.
      */
     @Test fun recipesFollowTheChosenRobotAndOldSummariesAreRebuilt() {
-        assertEquals(2, SearchWords.VERSION)
+        assertEquals(3, SearchWords.VERSION)
         val list = catalogue(30) + listOf(
             Recipe(id = "smart-site", title = "Soupe pour le Smart", devices = listOf("MC3.0"), steps = listOf(Step("Servir."))),
             Recipe(id = "smart-mixer", title = "Purée mixée", steps = listOf(Step("Mixer.", StepMachine(StepProgram.MIXER, 30)))),
@@ -598,5 +678,25 @@ class RecipeRepoTest {
         // Persistance confirmée après réouverture.
         val again = newRepo()
         assertEquals("nouvelle note", again.adjustmentsOf("r0").note)
+    }
+
+    /**
+     * L'import de la base de l'appli d'origine remplace le catalogue Lidl, et lui seul : les recettes perso,
+     * celles de la communauté, de Mealie et de Tandoor restent, avec les favoris.
+     */
+    @Test fun importingTheOriginalCatalogueKeepsEveryOtherSource() {
+        fun recipe(id: String, title: String) = Recipe(id = id, title = title, steps = listOf(Step("Mixer.")))
+        val others = listOf(UserRecipes.ID_PREFIX, CommunityRecipes.ID_PREFIX, MealieRecipes.ID_PREFIX, TandoorRecipes.ID_PREFIX)
+            .map { it + "essai" }
+        val repo = newRepo()
+        repo.upsertAll(listOf(recipe("ancienne", "Soupe d'avant")) + others.map { recipe(it, "Recette $it") })
+        repo.setFavorites(mapOf(others.last() to true))
+
+        repo.replaceAll(listOf(recipe("nouvelle", "Soupe du jour").copy(favorite = true)))
+
+        assertEquals(others.toSet() + "nouvelle", repo.ids())
+        assertTrue(repo.isFavorite("nouvelle"))
+        assertTrue(repo.isFavorite(others.last()))
+        assertNull(repo.get("ancienne"))
     }
 }

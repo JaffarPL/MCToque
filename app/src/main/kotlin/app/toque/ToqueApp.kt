@@ -25,6 +25,8 @@ open class ToqueApp : Application() {
     val recipes: RecipeRepo by lazy { RecipeRepo(this, log) }
     /** Recettes du web en favori (processus de l'interface). */
     val webFavorites: app.toque.recipes.WebFavoriteStore by lazy { app.toque.recipes.WebFavoriteStore(this, log) }
+    /** Planning de la semaine et liste de courses. */
+    val plan: app.toque.plan.PlanStore by lazy { app.toque.plan.PlanStore(this) }
     /** toqueapp.org : compte relié, recettes de la communauté. */
     val site: app.toque.site.SiteAccount by lazy { app.toque.site.SiteAccount(this) }
     /** Serveur Mealie relié (recettes auto-hébergées, en lecture seule). */
@@ -32,6 +34,10 @@ open class ToqueApp : Application() {
     val tandoor: app.toque.tandoor.TandoorAccount by lazy { app.toque.tandoor.TandoorAccount(this) }
     /** Radio Internet (processus de l'interface). */
     val radio: app.toque.radio.Radio by lazy { app.toque.radio.Radio(this) }
+    /** Publication MQTT lecture seule vers Home Assistant. */
+    val homeAssistant: HomeAssistant by lazy { HomeAssistant(this) }
+    /** Recette guidée actuellement ouverte à l'écran (pour Home Assistant). */
+    @Volatile var liveRecipe: Pair<app.toque.core.recipes.Recipe, Int>? = null
     /** Toque Compagnon (téléphones sur le Wi-Fi) ; processus de l'interface seulement, null s'il n'a pas pu démarrer. */
     var companion: RobotCompanion? = null
         private set
@@ -90,9 +96,10 @@ open class ToqueApp : Application() {
         app.toque.ui.ImageLoader.trimMemory(level)
     }
 
-    /** Tâches de fond réseau (heure). Les essais d'interface (Robolectric) n'en lancent aucune. */
+    /** Tâches de fond réseau (heure, MQTT). Les essais d'interface (Robolectric) n'en lancent aucune. */
     protected open fun startBackground() {
         TimeSync.start(this, prefs, log)
+        homeAssistant.restart()
     }
 
     /** Réglage du compagnon avant son démarrage (essais : port libre sur la boucle locale). */
